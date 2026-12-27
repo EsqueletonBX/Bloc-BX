@@ -4,7 +4,7 @@
 
 Alternativa gratis al Bloc de notas de Windows, para Windows 10 y 11 de 64 bits. En español e inglés y sin publicidad.
 
-**[Descargar la última versión](https://github.com/EsqueletonBX/Bloc-Moderno/releases/latest/download/BlocModerno-Instalador.exe)** | [Versiones anteriores](../../releases) | [Página](https://esqueletonbxapp.netlify.app/bloc-de-notas.html)
+**[Descargar la última versión](https://github.com/EsqueletonBX/Bloc-Moderno/releases/latest/download/BlocModerno-Instalador.exe)** | [Versiones anteriores](../../releases) | [Página](https://esqueletonbx.github.io/bloc-de-notas.html)
 
 ![Bloc Moderno con un texto con títulos y una tabla de gastos](img/bloc1.webp)
 
