@@ -93,6 +93,10 @@ Sí, tienen un estilo parecido y se elige en Ajustes, con los mismos nombres: Mi
 
 Como cualquier otro: Configuración, Aplicaciones, Aplicaciones instaladas.
 
+## Firma y privacidad
+
+[Code signing policy (política de firma)](https://esqueletonbx.github.io/firma.html) · [Política de privacidad](https://esqueletonbx.github.io/privacidad.html)
+
 ## Los otros programas
 
 - [Calculadora Moderna](https://github.com/EsqueletonBX/Calculadora-Moderna): alternativa a la Calculadora de Windows
