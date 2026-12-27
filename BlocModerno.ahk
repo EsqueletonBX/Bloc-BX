@@ -1986,9 +1986,9 @@ class Orto {
     static borde := false
     static dobleSi := 1                                      ; 1: se dibuja primero en memoria; 0: el editor no se deja y va directo
     static Proc(h, m, w, l, id, ref) {
-        ; con tablas, el editor redibuja la fila entera en cada letra y se veía un instante vacío:
-        ; se dibuja en memoria y se pasa a la pantalla de una sola vez
-        if (this.dobleSi && (m = 0x0F || m = 0x14) && !w && (t := App.Doc) && t.h = h && t.hayT && !App.pop && !App.dlg && DllCall("GetForegroundWindow", "ptr") = App.hwnd) {
+        ; el editor de Windows borra y vuelve a escribir cada renglón que cambia, y a veces se veía un renglón
+        ; parpadear al escribir (con tablas, la fila entera): se dibuja en memoria y se pasa a la pantalla de una vez
+        if (this.dobleSi && (m = 0x0F || m = 0x14) && !w && (t := App.Doc) && t.h = h && !App.pop && !App.dlg && DllCall("GetForegroundWindow", "ptr") = App.hwnd) {
             if (m = 0x14)
                 return 1
             try {
@@ -3402,7 +3402,7 @@ class Rico {
 ; ══════════════════════════ ACTUALIZACIONES ═══════════════════════════
 ; Cada tanto (se elige en Ajustes) mira en GitHub cuál es el último release del programa. Solo avisa: instalar lo decide cada uno.
 class Actualiza {
-    static web := "https://esqueletonbxapp.netlify.app/", api := "https://api.github.com/repos/", gh := "https://github.com/", via := 1, clave := "", cada := "abrir", est := "", nueva := "", nov := "", arch := "", falla := "", cuando := "", h := 0, t0 := 0, manual := false
+    static web := "https://esqueletonbx.github.io/", api := "https://api.github.com/repos/", gh := "https://github.com/", via := 1, clave := "", cada := "abrir", est := "", nueva := "", nov := "", arch := "", falla := "", cuando := "", h := 0, t0 := 0, manual := false
     static cadas := ["abrir", "hora", "dia", "semana", "nunca"], cadaT := ["Cada vez que lo abro", "Cada hora", "Una vez por día", "Una vez por semana", "Nunca"]
     static Repo => "EsqueletonBX/" RegExReplace(this.clave, "Modern[oa]$", "-$0")       ; Calculadora-Moderna, Bloc-Moderno, Grabadora-Moderna
     static Cfg => App.dir "\config.ini"
@@ -4411,8 +4411,13 @@ class App {
             loop files a
                 rutas.Push(A_LoopFileFullPath)
         }
-        if (!nueva && this.PasaAOtra(rutas))
-            ExitApp()
+        if !nueva {
+            r := this.PasaAOtra(rutas)
+            if (r = 1)
+                ExitApp()
+            if (r = -1)                                     ; hay otra abierta pero no contestó: esta va aparte, sin pisar su sesión
+                nueva := true
+        }
         if nueva                                            ; otra ventana: ocupa el primer lugar libre
             loop 20 {
                 DllCall("CreateMutexW", "ptr", 0, "int", 0, "wstr", "BlocModerno_Unico" (A_Index = 1 ? "" : A_Index), "ptr")
@@ -4456,6 +4461,9 @@ class App {
         this.VeHoja(this.act)
         this.antesDeVer := false, this.Presenta(this.maxIni), DllCall("SetForegroundWindow", "ptr", this.hwnd)
         SetTimer(ObjBindMethod(this, "Late"), 530), SetTimer(ObjBindMethod(this, "Vigila"), 20), SetTimer(this.fSesion, 4000), Actualiza.Ini("BlocModerno", this.ranura = 1)
+        this.arrancada := true
+        if this.pendientes.Length                           ; lo que llegó de otros clics mientras arrancaba
+            L := this.pendientes, this.pendientes := [], SetTimer(() => this.AbreVarios(L), -1)
         if mal
             this.Aviso(mal)
         if (this.idioma = "")                               ; la primera vez: que elija el idioma
@@ -4495,19 +4503,34 @@ class App {
             Sleep(100)
         }
         if !h
-            return false
+            return -1
         s := ""
         for r in rutas
             s .= r "`n"
         DllCall("GetWindowThreadProcessId", "ptr", h, "uint*", &pid := 0), DllCall("AllowSetForegroundWindow", "uint", pid)
         cd := Buffer(24, 0), NumPut("ptr", 0x424C4F43, "uint", StrLen(s) * 2 + 2, cd), NumPut("ptr", StrPtr(s), cd, 16)
-        DllCall("SendMessageTimeoutW", "ptr", h, "uint", 0x4A, "ptr", 0, "ptr", cd, "uint", 2, "uint", 5000, "ptr*", &q := 0)
-        return q = 1
+        ; si la otra está ocupada (por ejemplo, abriendo un archivo grande), insiste un rato antes de darse por vencida.
+        ; Antes, con varios clics seguidos, se abría una segunda ventana con la misma sesión y las dos se trababan
+        loop 4 {
+            q := 0
+            DllCall("SendMessageTimeoutW", "ptr", h, "uint", 0x4A, "ptr", 0, "ptr", cd, "uint", 2, "uint", 5000, "ptr*", &q)
+            if (q = 1)
+                return 1
+            Sleep(300)
+        }
+        return -1
     }
+    static pendientes := [], arrancada := false
     static MCopia(w, l, m, h) {
-        if (NumGet(l, 0, "ptr") != 0x424C4F43 || !this.listo)
+        if (NumGet(l, 0, "ptr") != 0x424C4F43)
             return
         s := StrGet(NumGet(l, 16, "ptr"), "UTF-16"), lista := StrSplit(Trim(s, "`n"), "`n")
+        if !this.arrancada {                                ; todavía arrancando: lo anota y lo abre apenas termine
+            if (s != "/cerrar`n")
+                for r in lista
+                    this.pendientes.Push(r)
+            return 1
+        }
         if (s = "/cerrar`n")
             SetTimer(() => this.Cierra(), -1)
         else
@@ -5167,7 +5190,17 @@ class App {
     static Vigila2() {                                      ; el editor se desplaza por su cuenta: la barra y los números lo siguen
         if (!this.activa || !this.H.h || !(t := this.Doc))
             return
-        f := t.S(0xCE), k := t.h "|" f "|" t.Lineas() "|" t.Y(t.S(0xBB, f))
+        f := t.S(0xCE), n := t.Lineas()
+        ; si se borraron renglones del final, que no quede espacio vacío abajo: el texto baja hasta el fondo,
+        ; como en el Bloc de notas
+        if (t.HasOwnProp("lnPrev") && n < t.lnPrev && f > 0) {
+            rc := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", rc), lh := Max(1, this.AltoMin())
+            yl := t.Y(t.S(0xBB, n - 1)), sobra := NumGet(rc, 12, "int") - (yl + lh)
+            if (sobra >= lh && (d := Min(f, sobra // lh)))
+                t.S(0xB6, 0, -d), f := t.S(0xCE)
+        }
+        t.lnPrev := n
+        k := t.h "|" f "|" n "|" t.Y(t.S(0xBB, f))
         if (k != this.visto)
             this.visto := k, this.RefrescaScroll(), this.orto ? SetTimer(this.fOrto, -200) : 0
     }
@@ -6258,7 +6291,7 @@ class App {
         v := this.vista = "edit" && !this.pop && !this.dlg
         recien := false
         if (v && this.H.h != t.h)
-            this.H := t, DllCall("ShowWindow", "ptr", t.h, "int", 4), this.visto := "", recien := true
+            this.H := t, Orto.Cuelga(t), DllCall("ShowWindow", "ptr", t.h, "int", 4), this.visto := "", recien := true
         else if (!v && this.H.h) {
             if (this.vista = "edit")
                 this.Foto(t)
@@ -6450,8 +6483,9 @@ class App {
         if seguir                                           ; sigue sin dibujar: lo termina Descongela
             return
         t.S(0x0B, 1)
-        if (d || recien)                                    ; solo si hace falta: redibujar el editor entero es lo que parpadea
-            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
+        ; mientras no se dibujaba pudo quedar una parte sin pintar (por ejemplo, si otra ventana lo tapaba):
+        ; se redibuja siempre, y como se dibuja en memoria primero, no parpadea
+        DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
     }
     static congelado := 0
     static Descongela() {
@@ -6461,9 +6495,8 @@ class App {
         if ((q := this.posVuelta) && q.t == t && t.Sel[1] "," t.Sel[2] = q.sel && (d := q.f - t.S(0xCE)))
             t.S(0xB6, 0, d)
         t.S(0x0B, 1)
-        ; algo cambió mientras no se dibujaba (saltó, se escribió o se hizo clic): se dibuja ya como quedó
-        if (d || t.ver != c.ver || t.Sel[1] "," t.Sel[2] != c.sel || t.S(0xCE) != c.f)
-            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
+        ; se redibuja siempre: si otra ventana lo tapaba mientras no se dibujaba, esa parte quedaba vacía
+        DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
         this.Vigila()
     }
     static posVuelta := 0
@@ -6524,6 +6557,10 @@ class App {
     }
     static ayudas := Map("f.tit", "Títulos", "f.lis", "Listas y citas", "f.neg", "Negrita (Ctrl+B)", "f.cur", "Cursiva (Ctrl+I)", "f.tac", "Tachado", "f.cod", "Código", "f.enl", "Enlace (Ctrl+K)", "f.tab", "Tablas", "f.lim", "Borrar formato"
         , "f.todo", "Formato", "b.lupa", "Buscar (Ctrl+F)", "b.ia", "Herramientas de escritura", "bTod", "Buscar en todas las pestañas", "b.wrap", "Ajuste de línea", "b.ajus", "Ajustes (Ctrl+,)", "b.mas", "Nueva pestaña (Ctrl+N)", "e.tipo", "Cambiar entre Markdown y texto sin formato"), gAy := 0, dcAy := 0
+    static AyudaX(x, w) {                                   ; que el cartelito no se salga de la pantalla (a la derecha quedaba cortado)
+        m := DllCall("MonitorFromWindow", "ptr", this.hwnd, "uint", 2, "ptr"), mi := Buffer(40, 0), NumPut("uint", 40, mi), DllCall("GetMonitorInfoW", "ptr", m, "ptr", mi)
+        return Max(NumGet(mi, 4, "int") + 4, Min(x, NumGet(mi, 12, "int") - w - 4))
+    }
     static Ayuda(ver := 1) {                                ; cartelito con el nombre del botón
         if this.gAy
             this.gAy.Destroy(), this.gAy := 0
@@ -6535,7 +6572,7 @@ class App {
         dc := DllCall("GetDC", "ptr", 0, "ptr"), sis := DllCall("GetDeviceCaps", "ptr", dc, "int", 90), DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
         g.SetFont("s" Round(12.5 * k * 72 / sis, 1) " c" (P.oscuro ? "F2F2F2" : "1B1B1B"), "Segoe UI"), g.Add("Text", "x0 y0 w" w " h" h " Center 0x200", t)
         b := Buffer(8), NumPut("int", Round((r[1] + r[3] / 2) * k) - w // 2, "int", Round(id = "e.tipo" ? (r[2] - 38) * k : (r[2] + r[4] + 6) * k), b), DllCall("ClientToScreen", "ptr", this.hwnd, "ptr", b)
-        Tema.Dwm(g.Hwnd, 33, 3), Tema.Dwm(g.Hwnd, 20, P.oscuro), g.Show("NA x" Max(0, NumGet(b, 0, "int")) " y" NumGet(b, 4, "int") " w" w " h" h)
+        Tema.Dwm(g.Hwnd, 33, 3), Tema.Dwm(g.Hwnd, 20, P.oscuro), g.Show("NA x" this.AyudaX(NumGet(b, 0, "int"), w) " y" NumGet(b, 4, "int") " w" w " h" h)
     }
     static EsEdit(h) => this.H.h && h = this.H.h
     static Busca(x, y) {
@@ -8026,13 +8063,36 @@ class App {
     static verPest := true
     static Pestanas(W) {
         P := Tema.P, n := this.hojas.Length, x0 := 8, dis := W - 132 - 54 - x0
-        an := Max(110, Min(210, dis / Max(1, n))), mx := Max(0, an * n - dis), s := this.scr.Get("pest", 0)
-        if this.verPest
-            i := this.act - 1, s := i * an < s ? i * an : (i + 1) * an - dis > s ? (i + 1) * an - dis : s, this.verPest := false
+        ; cada pestaña tan ancha como su nombre, como en el Bloc de notas (entre 110 y 360). Si no entran todas,
+        ; se achican las más anchas primero, y recién si todas llegan a 110 aparece el desplazamiento
+        qu := [], tot := 0
+        for t in this.hojas
+            qu.Push(Max(110, Min(360, Gfx.Mide(t.tit, 13) + 66))), tot += qu[-1]
+        if (tot > dis) {
+            lo := 110, hi := 360
+            loop 20 {
+                c := (lo + hi) / 2, su := 0
+                for q in qu
+                    su += Min(q, c)
+                if (su > dis)
+                    hi := c
+                else
+                    lo := c
+            }
+            for q in qu
+                qu[A_Index] := Floor(Min(q, lo))
+        }
+        xs := [], tot := 0
+        for q in qu
+            xs.Push(tot), tot += q
+        this.tabX := xs, this.tabW := qu, this.tabX0 := x0
+        mx := Max(0, tot - dis), s := this.scr.Get("pest", 0)
+        if (this.verPest && n)
+            i := this.act, s := xs[i] < s ? xs[i] : xs[i] + qu[i] - dis > s ? xs[i] + qu[i] - dis : s, this.verPest := false
         this.scr["pest"] := s := Max(0, Min(mx, s))
         this.Clip(x0, 0, dis, 42)
         for t in this.hojas {
-            x := x0 + (A_Index - 1) * an - s, ac := A_Index = this.act && this.vista = "edit", id := "tab" A_Index, idx := "tabx" A_Index
+            an := qu[A_Index], x := x0 + xs[A_Index] - s, ac := A_Index = this.act && this.vista = "edit", id := "tab" A_Index, idx := "tabx" A_Index
             if (x + an < x0 || x > x0 + dis)
                 continue
             this.Fondo(id, x, 6, an - 4, 31, 7, ac ? P.sel : 0)
@@ -8050,8 +8110,9 @@ class App {
             this.Hit(idx, cx, 10, 23, 23, ObjBindMethod(this, "CierraHoja", A_Index))
         }
         this.ClipFin()
-        this.BIcono("b.mas", x0 + Min(dis, an * n) + 3, 7, 30, 29, "mas", () => this.Nueva(), false, 14)
+        this.BIcono("b.mas", x0 + Min(dis, tot) + 3, 7, 30, 29, "mas", () => this.Nueva(), false, 14)
     }
+    static tabX := [], tabW := [], tabX0 := 8
     static TabBaja(i, an, x0, x, y, doble) {
         if (i != this.act || this.vista != "edit")
             this.VeHoja(i)
@@ -8059,7 +8120,12 @@ class App {
         mv(mx, my) {                                        ; arrastrar para cambiar el orden
             if (Abs(mx - xi) < 12)
                 return
-            d := Max(1, Min(this.hojas.Length, Floor((mx - x0 + this.scr.Get("pest", 0)) / an) + 1))
+            px := mx - this.tabX0 + this.scr.Get("pest", 0), d := this.hojas.Length
+            for xi0 in this.tabX
+                if (px < xi0 + this.tabW[A_Index]) {
+                    d := A_Index
+                    break
+                }
             if (d != this.act)
                 t := this.hojas.RemoveAt(this.act), this.hojas.InsertAt(d, t), this.act := d, xi := mx
         }
