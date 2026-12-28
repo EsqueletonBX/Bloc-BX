@@ -4753,7 +4753,8 @@ class App {
         if this.Pregunta1
             for t in this.hojas
                 if (t.mod && !t.tirar && !(t.ruta = "" && t.Vacia)) {
-                    this.VeHoja(A_Index)
+                    if (A_Index != this.act)                ; si ya es la que se ve, no se vuelve a armar (el texto saltaba de lugar)
+                        this.VeHoja(A_Index)
                     if DllCall("IsIconic", "ptr", this.hwnd)
                         this.Estado(9)
                     return this.PreguntaCierre(t)
@@ -4791,7 +4792,8 @@ class App {
             return
         t := this.hojas[i]
         if (t.mod && !(t.ruta = "" && t.Vacia)) {
-            this.VeHoja(i)
+            if (i != this.act)
+                this.VeHoja(i)
             return this.PreguntaGuardar(t, () => this.Quita(t), () => this.Quita(t))
         }
         this.Quita(t)
@@ -5096,8 +5098,83 @@ class App {
     }
 
     ; ── Cambios en el texto ────────────────────────────────────────────
+    ; dónde empieza un renglón (en píxeles). El último renglón vacío (después de un Enter al final) Windows lo
+    ; ubica a la misma altura que el de arriba: se corrige sumando un renglón
+    static YL(t, li, lh) {
+        a := t.S(0xBB, li)
+        ; (el renglón vacío del final empieza justo donde termina el texto; Windows le da la altura y el largo
+        ; del renglón de arriba, así que se reconoce por dónde empieza, no por su largo)
+        if (li > 0 && li = t.S(0xBA) - 1 && (a >= t.Largo() || t.S(0xC1, a) = 0))
+            return t.Y(t.S(0xBB, li - 1)) + lh
+        return t.Y(a)
+    }
+    ; dónde empieza el último renglón. Con un Enter al final, Windows a veces no cuenta ese renglón vacío
+    ; (la cuenta de renglones no lo incluye) y otras lo ubica a la altura del de arriba: las dos se corrigen acá
+    static UltY(t, lh) {
+        n := t.S(0xBA), a := t.S(0xBB, n - 1), lar := t.Largo()
+        if (a < lar && lar > 0 && InStr("`r`n", t.Rango(lar - 1, lar)))
+            return t.Y(a) + lh                              ; el renglón vacío del final no está en la cuenta
+        return this.YL(t, n - 1, lh)
+    }
+    ; dónde empieza el renglón del cursor (con el mismo arreglo si está en el renglón vacío del final)
+    static CurY(t, lh) {
+        c := t.Sel[2]
+        return c >= t.Largo() ? this.UltY(t, lh) : this.YL(t, t.S(0x436, 0, c), lh)
+    }
+    static SY(t) => (b := Buffer(8, 0), t.S(0x4DD, 0, b.Ptr), NumGet(b, 4, "int"))
+    static PonSY(t, y) => (b := Buffer(8, 0), t.S(0x4DD, 0, b.Ptr), NumPut("int", Max(0, y), b, 4), t.S(0x4DE, 0, b.Ptr))
+    static AjustaFin(t) {                                   ; después de cada cambio, antes de dibujar: así no salta
+        n := t.S(0xBA), rc := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", rc), alto := NumGet(rc, 12, "int"), lh := Max(1, this.AltoLinea(t))
+        d := 0, f := t.S(0xCE)
+        if (t.HasOwnProp("lnFin") && n < t.lnFin && f > 0 && (sobra := alto - (this.UltY(t, lh) + lh)) >= lh)
+            d := Min(f, sobra // lh)                        ; se borraron renglones: que no quede espacio vacío abajo, como en el Bloc de notas
+        t.lnFin := n
+        if d
+            t.S(0xB6, 0, -d), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
+        this.Fija(t)
+        ; Windows, después de avisar el cambio, a veces vuelve a mover el texto por su cuenta (y con el último
+        ; renglón vacío se equivoca de lugar): se revisa otra vez apenas termina
+        SetTimer(ObjBindMethod(this, "Refija", t), -1), SetTimer(ObjBindMethod(this, "Refija", t), -60)
+    }
+    ; regla fija, revisada todo el tiempo: si el último renglón se ve en parte, se ve entero.
+    ; (Windows con el último renglón vacío lo deja cortado al abrir, al borrar y al bajar con la rueda)
+    static diagFin := ""
+    static UltimoEntero(t) {
+        if (!t.h || this.congelado || this.dlg || this.pop || !DllCall("IsWindowVisible", "ptr", t.h))   ; con un aviso abierto (como «¿Guardar?») no se toca nada
+            return
+        n := t.S(0xBA), rc := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", rc), alto := NumGet(rc, 12, "int"), lh := Max(1, this.AltoLinea(t))
+        yl := this.UltY(t, lh), s := yl + lh - alto
+        if (yl >= alto || s <= 1 || s >= lh * 2)
+            return
+        sy := this.SY(t), this.PonSY(t, sy + s), sy2 := this.SY(t)
+        if (sy2 != sy)
+            return DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
+        ; Windows no dejó bajar más: se anota una vez, para poder ver qué pasa
+        k := n "|" alto "|" lh "|" yl
+        if (k != this.diagFin) {
+            this.diagFin := k
+            try FileAppend(A_Now "  " this.version "  renglón cortado abajo: renglones " n ", alto " alto ", renglón " lh ", y último " yl ", y real " t.Y(t.S(0xBB, n - 1)) ", y anterior " (n > 1 ? t.Y(t.S(0xBB, n - 2)) : "") ", scroll " sy ", vacío " (t.S(0xC1, t.S(0xBB, n - 1)) = 0) "`n", this.dir "\errores.txt", "UTF-8")
+        }
+    }
+    static Refija(t) => (t == this.Doc && t.h && !this.congelado && !this.dlg && !this.pop && DllCall("IsWindowVisible", "ptr", t.h) ? this.Fija(t) : 0)
+    static Fija(t) {                                        ; el renglón del cursor, entero si quedó cortado abajo
+        rc := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", rc), alto := NumGet(rc, 12, "int"), lh := Max(1, this.AltoLinea(t))
+        s := this.CurY(t, lh) + lh - alto
+        if (s > 1 && s < lh * 2)
+            this.PonSY(t, this.SY(t) + s), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0), this.VigilaPronto()
+    }
+    static AlFondo(t, y0, e) {                              ; bajando con la rueda o la barra hasta el final: el último renglón entero
+        n := t.S(0xBA), rc := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", rc), alto := NumGet(rc, 12, "int"), lh := Max(1, this.AltoLinea(t))
+        if (this.SY(t) - y0 >= e * lh - 1)                  ; se movió todo lo pedido: todavía no es el final
+            return
+        s := this.UltY(t, lh) + lh - alto                   ; llegó al tope de Windows: puede faltar un pedazo (o el último renglón vacío)
+        if (s > 1 && s < lh * 2)
+            this.PonSY(t, this.SY(t) + s), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
+    }
     static Cambio(t) {
         t.ver++, t.tirar := false
+        if (t == this.Doc && t.h)
+            this.AjustaFin(t)
         ; Dibuja el texto en el acto, antes de mover el cursor: si no, al mantener una tecla las letras se
         ; dibujaban tarde y el cursor quedaba delante, en medio de una letra. Además queda fijo mientras escribís.
         if (t == this.Doc && t.h)
@@ -5128,6 +5205,8 @@ class App {
             return
         if t.h                                              ; el cursor se movió: primero el texto, después el cursor
             DllCall("HideCaret", "ptr", t.h), DllCall("UpdateWindow", "ptr", t.h), DllCall("ShowCaret", "ptr", t.h)
+        if t.h                                              ; bajó con las flechas hasta el final: que el renglón no quede cortado
+            SetTimer(ObjBindMethod(this, "Refija", t), -1)
         this.RefrescaIds("estado")
         if t.md
             SetTimer(this.fMd, -10)
@@ -5191,15 +5270,14 @@ class App {
         if (!this.activa || !this.H.h || !(t := this.Doc))
             return
         f := t.S(0xCE), n := t.Lineas()
-        ; si se borraron renglones del final, que no quede espacio vacío abajo: el texto baja hasta el fondo,
-        ; como en el Bloc de notas
-        if (t.HasOwnProp("lnPrev") && n < t.lnPrev && f > 0) {
-            rc := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", rc), lh := Max(1, this.AltoMin())
-            yl := t.Y(t.S(0xBB, n - 1)), sobra := NumGet(rc, 12, "int") - (yl + lh)
-            if (sobra >= lh && (d := Min(f, sobra // lh)))
-                t.S(0xB6, 0, -d), f := t.S(0xCE)
-        }
-        t.lnPrev := n
+        ; (el espacio vacío abajo al borrar renglones lo acomoda AjustaFin, antes de dibujar)
+        this.UltimoEntero(t)
+        ; si el editor se movió una parte de renglón por su cuenta (al bajar con las flechas), se redibuja entero:
+        ; si no, quedaban pedazos de renglones repetidos encimados
+        p := Buffer(8, 0), t.S(0x4DD, 0, p.Ptr), sy := NumGet(p, 4, "int")
+        if (t.HasOwnProp("syPrev") && sy != t.syPrev && Mod(Abs(sy - t.syPrev), Max(1, this.AltoLinea(t))) != 0)
+            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
+        t.syPrev := sy
         k := t.h "|" f "|" n "|" t.Y(t.S(0xBB, f))
         if (k != this.visto)
             this.visto := k, this.RefrescaScroll(), this.orto ? SetTimer(this.fOrto, -200) : 0
@@ -6739,7 +6817,7 @@ class App {
                     n := Max(1, t.Lineas() ? Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t))) - 1 : 1)
                 this.resto += -d * n, e := Integer(this.resto), this.resto -= e
                 if e
-                    Diag.Mide("mover el texto (rueda)", (*) => t.S(0xB6, 0, e)), this.VigilaPronto()
+                    y0 := this.SY(t), Diag.Mide("mover el texto (rueda)", (*) => t.S(0xB6, 0, e)), (e > 0 ? this.AlFondo(t, y0, e) : 0), this.VigilaPronto()
             }
             return 0
         }
@@ -8229,7 +8307,7 @@ class App {
             return
         this.barraIr := 0, d := q.f - q.t.S(0xCE)
         if d
-            Diag.Mide("mover el texto (barra)", (*) => q.t.S(0xB6, 0, d)), this.RefrescaScroll()
+            y0 := this.SY(q.t), Diag.Mide("mover el texto (barra)", (*) => q.t.S(0xB6, 0, d)), (d > 0 ? this.AlFondo(q.t, y0, d) : 0), this.RefrescaScroll()
     }
     static PintaEstado(W, H) {
         P := Tema.P, t := this.Doc, y := H - 28, q := t.Sel
