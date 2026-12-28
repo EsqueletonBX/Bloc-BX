@@ -26,6 +26,7 @@ env:
   APP: BlocModerno
   ICONO: BlocModerno.ico
   AHK_VERSION: "2.0.35"
+  AHK_SHA256: d7f5b40cfadcdab20cf3f1534d0a27bc7cc1a269731e4c4dad8525ca018f1e45
   AHK2EXE: Ahk2Exe1.1.37.02a2
   AHK2EXE_SHA256: c29b8c3a5124850d79fc9e66e2ca79677c377d7f31631ad3022ba159c5d9e3be
   SIGNPATH_PROYECTO: Bloc-Moderno
@@ -48,7 +49,9 @@ jobs:
       - name: Bajar AutoHotkey y Ahk2Exe
         shell: pwsh
         run: |
-          Invoke-WebRequest "https://www.autohotkey.com/download/2.0/AutoHotkey_$env:AHK_VERSION.zip" -OutFile ahk.zip
+          # la versión oficial publicada en GitHub (autohotkey.com no deja bajar desde servidores)
+          Invoke-WebRequest "https://github.com/AutoHotkey/AutoHotkey/releases/download/v$env:AHK_VERSION/AutoHotkey_$env:AHK_VERSION.zip" -OutFile ahk.zip
+          if ((Get-FileHash ahk.zip -Algorithm SHA256).Hash -ne $env:AHK_SHA256) { throw "AutoHotkey no coincide con el publicado" }
           Expand-Archive ahk.zip -DestinationPath herramientas\ahk
           Invoke-WebRequest "https://github.com/AutoHotkey/Ahk2Exe/releases/download/$env:AHK2EXE/$env:AHK2EXE.zip" -OutFile ahk2exe.zip
           if ((Get-FileHash ahk2exe.zip -Algorithm SHA256).Hash -ne $env:AHK2EXE_SHA256) { throw "Ahk2Exe no coincide con el publicado" }
