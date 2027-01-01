@@ -14,6 +14,7 @@ Pestañas, formato, tablas y versiones anteriores, con la rapidez de un bloc de 
 
 - **Lo que no guardaste, vuelve.** Hace una copia cada pocos segundos. Si se corta la luz, al abrirlo está todo como lo dejaste.
 - **Formato y tablas.** Títulos, negrita, listas, enlaces y tablas de verdad: el texto largo baja de renglón adentro de la celda. Se guarda como Markdown, así lo abre cualquier editor.
+- **La letra que quieras.** Con el botón Aa elegís la letra de lo seleccionado o de toda la nota: Georgia, Times New Roman, Comic Sans MS, Segoe UI y más, cada una mostrada con su forma.
 - **Versiones anteriores.** Conserva las últimas 20 versiones de cada archivo, para volver atrás.
 - **Buscar y reemplazar.** Con mayúsculas, palabra completa y expresiones regulares, en una nota o en todas las pestañas a la vez.
 - **Escribir mejor.** Usa el corrector de tu Windows, que cambia solo de idioma según el texto, y puede leer el texto en voz alta.
@@ -30,12 +31,12 @@ Buscador con reemplazo y números de línea, para cuando el texto es código o c
 
 Las capturas están en tema oscuro con el color celeste, pero cada uno lo deja a su gusto. Ajustes se abre con el botón de arriba a la derecha.
 
-- **Texto.** Letra y tamaño, ajuste de línea, números de línea, barra de estado, ancho de la tabulación, Tab con espacios y mantener la sangría.
+- **Texto.** La letra predeterminada y su tamaño, ajuste de línea, números de línea, barra de estado, ancho de la tabulación, Tab con espacios y mantener la sangría.
 - **Escritura.** La barra de formato, el corrector ortográfico y su idioma (o automático, según el texto), la autocorrección, las herramientas de escritura, la clave opcional de Gemini y si, cuando la IA no responde, se abre Copilot o ChatGPT.
 - **Archivos.** Guardado automático, versiones anteriores, archivos recientes, si se abren en una pestaña o en una ventana nueva, y cerrar sin preguntar.
 - **Impresión.** El nombre del archivo arriba y el número de página abajo. El papel, la orientación y los márgenes, en Archivo → Configurar página.
-- **Apariencia.** Tema oscuro, claro o el de Windows. Color de acento: el de Windows o uno de los catorce que trae. Cada programa empieza con su propio color, el mismo de su página. Material de la ventana: Mica, Mica Alt, Acrílico, Sólido o HyperGlass, con su transparencia, el color de fondo y el origen del efecto.
-- **Tamaño y letra.** El tamaño de la interfaz, la letra de los menús nítida o suave, y las animaciones.
+- **Apariencia.** Tema oscuro, claro o el de Windows. Color de acento: el de Windows o uno de los catorce que trae. Cada programa empieza con su propio color, el mismo de su página. Material de la ventana: Mica, Mica Alt, Acrílico, Sólido o HyperGlass, con su transparencia, el tono del fondo y el origen del efecto.
+- **Tamaño y letra.** El tamaño de la interfaz, la letra de los menús nítida o suave, la letra más gruesa y qué tan gruesa (semi negrita, negrita o extra negrita), el tamaño de la letra y las animaciones.
 - **Idioma y actualizaciones.** Español o inglés, y cada cuánto busca una versión nueva.
 
 ## Cómo se instala

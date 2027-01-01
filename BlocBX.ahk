@@ -2,8 +2,8 @@
 ;@Ahk2Exe-SetProductName Bloc BX
 ;@Ahk2Exe-SetCompanyName EsqueletonBX
 ;@Ahk2Exe-SetCopyright © 2026 EsqueletonBX
-;@Ahk2Exe-SetFileVersion 1.1.0
-;@Ahk2Exe-SetProductVersion 1.1.0
+;@Ahk2Exe-SetFileVersion 1.2.0
+;@Ahk2Exe-SetProductVersion 1.2.0
 ;@Ahk2Exe-SetOrigFilename BlocBX.exe
 
 #Requires AutoHotkey v2.0
@@ -41,6 +41,7 @@ class Gfx {
         DllCall("gdiplus\GdiplusStartup", "ptr*", &t := 0, "ptr", si, "ptr", 0)
         this.fam["n"] := this.Familia(["Segoe UI", "Tahoma", "Arial"], &h)
         this.fam["s"] := this.Familia(["Segoe UI Semibold"], &h)
+        this.fam["b"] := this.Familia(["Segoe UI Black"], &hb)       ; «extra negrita»
         this.fam["l"] := this.Familia(["Segoe UI", "Tahoma", "Arial"], &h2)
         this.fam["m"] := this.Familia(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Courier New"], &h2)
         this.negrita := !this.fam["s"]
@@ -197,11 +198,22 @@ class Gfx {
     static Recorte(x, y, w, h) => (this.x1 := x, this.y1 := y, this.x2 := x + w, this.y2 := y + h, DllCall("gdiplus\GdipSetClipRect", "ptr", this.g, "float", x, "float", y, "float", w, "float", h, "int", 0))
     static SinRecorte() => (this.Zona(), DllCall("gdiplus\GdipResetClip", "ptr", this.g))
 
+    static grueso := false, letraTam := 1, peso := 1        ; «letra más gruesa», su grosor y «tamaño de la letra»: solo el texto de los menús y botones
     static Fuente(tam, f) {
-        k := tam "|" f
+        ui := f = "n" || f = "s" || f = "l", g := ui && this.grueso, tam := ui ? tam * this.letraTam : tam, k := tam "|" f "|" (g ? this.peso : 0)
         if this.fuentes.Has(k)
             return this.fuentes[k]
-        DllCall("gdiplus\GdipCreateFont", "ptr", this.fam[f], "float", tam, "int", f = "s" && this.negrita ? 1 : 0, "int", 2, "ptr*", &h := 0)
+        if (SubStr(f, 1, 2) = "c:" && !this.fam.Has(f))     ; una letra cualquiera, para mostrarla con su forma
+            this.fam[f] := this.Familia([SubStr(f, 3)], &hc) || this.fam["n"]
+        ; grosor: 1 semi negrita · 2 negrita · 3 extra negrita (Segoe UI Black; si no está, negrita)
+        fa := this.fam[f], es := f = "s" && this.negrita ? 1 : 0
+        if (g && this.peso = 3 && this.fam["b"])
+            fa := this.fam["b"], es := 0
+        else if (g && (f = "s" || this.peso = 2))
+            fa := f = "s" ? this.fam["s"] : this.fam["n"], es := 1
+        else if g
+            fa := this.fam["s"], es := this.negrita ? 1 : 0
+        DllCall("gdiplus\GdipCreateFont", "ptr", fa, "float", tam, "int", es, "int", 2, "ptr*", &h := 0)
         return this.fuentes[k] := h
     }
     static Formato(al, corta) {
@@ -1254,6 +1266,7 @@ class Md {
                     this.Cada(x, "(``+)([^``](?:.*?[^``])?)\1(?!``)", (p, g) => (F(i + p, g.Len, COL | CARA | FON, 0, 0, c.cod, "Consolas", c.fon), simb(p, g.Len[1]), simb(p + g.Len - g.Len[1], g.Len[1]), Tapa(p, g.Len)), en)
                     this.Cada(x, "!?\[([^\[\]]*)\]\(([^()\s]*(?:\([^()]*\))?[^()]*)\)", (p, g) => (z := InStr(g[0], "["), F(i + p + z, g.Len[1], COL | 4, 4, 0, c.ac), simb(p, z), simb(p + z + g.Len[1], g.Len - z - g.Len[1]), Tapa(p, z), Tapa(p + z + g.Len[1], g.Len - z - g.Len[1])), en)
                     this.Cada(x, "https?://[^\s<>()\x01]+", (p, g) => (F(i + p, g.Len, COL | 4, 4, 0, c.ac), Tapa(p, g.Len)), en)
+                    this.Cada(x, '<font face="([^"<>]{1,31})">(.+?)</font>', (p, g) => (z := g.Pos[2] - g.Pos[0], F(i + p + z, g.Len[2], CARA, 0, 0, 0, g[1]), simb(p, z), simb(p + z + g.Len[2], 7), Tapa(p, z), Tapa(p + z + g.Len[2], 7)), en)
                     this.Cada(x, "(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?!\*)", (p, g) => (g[1] = "__" && !this.Suelto(x, p, g.Len) ? 0 : (F(i + p, g.Len, 1, 1), simb(p, 2), simb(p + g.Len - 2, 2), Tapa(p, 2), Tapa(p + g.Len - 2, 2))), en)
                     this.Cada(x, "~~(?=\S)(.+?)(?<=\S)~~", (p, g) => (F(i + p, g.Len, 8, 8), simb(p, 2), simb(p + g.Len - 2, 2), Tapa(p, 2), Tapa(p + g.Len - 2, 2)), en)
                     this.Cada(x, "([*_])(?![\s*_])([^*_]*?[^\s*_])\1", (p, g) => (g[1] = "_" && !this.Suelto(x, p, g.Len) ? 0 : (F(i + p, g.Len, 2, 2), simb(p, 1), simb(p + g.Len - 1, 1))), en)
@@ -1365,6 +1378,23 @@ class Md {
             r .= (A_Index = 1 ? "" : "`r") (RegExMatch(l, "^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s)?|>\s?|#{1,6}\s+)?)(.*?)(\s*)$", &g) && g.Len[2] ? g[1] s g[2] s g[3] : l)
         App.Cambia(t, a, b, r, InStr(r, "`r") ? "" : a + n, InStr(r, "`r") ? "" : a + StrLen(r) - n)
     }
+    static PonCara(cara) {                                  ; con los símbolos a la vista: <font face="…"> en cada línea
+        t := App.Doc, q := t.Sel, a := q[1], b := q[2]
+        if (a = b)
+            a := 0, b := t.Largo()
+        st := Rico.Cerca(t, a), r := ""
+        for l in StrSplit(t.Rango(a, b), "`r") {
+            if RegExMatch(l, "^\s*(``````|~~~)")
+                st.cerca := !st.cerca
+            else if (!st.cerca && !RegExMatch(l, "^\s*\|.*\|\s*$")) {
+                l := RegExReplace(l, '<font face="[^"<>]*">(.*?)</font>', "$1")
+                if (cara != "" && RegExMatch(l, "^(\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s)?|>\s?|#{1,6}\s+)?)(.*?)(\s*)$", &g) && g.Len[2])
+                    l := g[1] '<font face="' cara '">' g[2] '</font>' g[3]
+            }
+            r .= (A_Index = 1 ? "" : "`r") l
+        }
+        App.Cambia(t, a, b, r)
+    }
     static PorLinea(fn) {
         t := App.Doc, q := t.Sel, r := App.Lineas(t), s := t.Rango(r[1], r[2]), n := "", k := 0, ls := StrSplit(s, "`r")
         if !ls.Length
@@ -1408,6 +1438,7 @@ class Md {
         App.Cambia(t, r[1], r[2], n)
     }
     static Pelado(l) {
+        l := RegExReplace(l, '<font face="[^"<>]*">(.*?)</font>', "$1")
         l := RegExReplace(l, "^\s*#{1,6}[ \t]+"), l := RegExReplace(l, "^\s*(?:>\s?)+"), l := RegExReplace(l, this.pLis, "$1")
         l := RegExReplace(l, "!?\[([^\[\]]*)\]\([^()]*\)", "$1"), l := RegExReplace(l, "(\*\*|__)(?=\S)(.+?)(?<=\S)\1", "$2"), l := RegExReplace(l, "~~(?=\S)(.+?)(?<=\S)~~", "$1")
         return RegExReplace(RegExReplace(l, "\*(?![\s*])([^*]+?)(?<!\s)\*", "$1"), "``([^``]+)``", "$1")
@@ -1563,6 +1594,7 @@ class Md {
             p := i + m.Len
         }
         s := this.Esc2(sal SubStr(s, p))
+        s := RegExReplace(s, "&lt;font face=&quot;([^&<>]{1,31})&quot;&gt;(.*?)&lt;/font&gt;", '<span style="font-family:$1">$2</span>')   ; la letra elegida, al copiar y al exportar
         s := RegExReplace(s, "(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?!\*)", "<strong>$2</strong>"), s := RegExReplace(s, "~~(?=\S)(.+?)(?<=\S)~~", "<del>$1</del>")
         s := RegExReplace(s, "\*(?![\s*])([^*]+?)(?<!\s)\*", "<em>$1</em>"), s := RegExReplace(s, "(?<!\w)_(?![\s_])([^_]+?)(?<!\s)_(?!\w)", "<em>$1</em>")
         for h in g
@@ -1993,6 +2025,10 @@ class Orto {
     static borde := false
     static dobleSi := 1                                      ; 1: se dibuja primero en memoria; 0: el editor no se deja y va directo
     static Proc(h, m, w, l, id, ref) {
+        if (m = 0x0F && App.escolta)                         ; vuelve a su lugar antes de dibujarse (ver App.Guardia)
+            App.Guardia(h)
+        else if (m = 0x100 || m = 0x104 || m = 0x201 || m = 0x204 || m = 0x20A || m = 0x20E)
+            App.Toca()                                      ; el usuario hizo algo: lo anotado deja de valer
         ; el editor de Windows borra y vuelve a escribir cada renglón que cambia, y a veces se veía un renglón
         ; parpadear al escribir (con tablas, la fila entera): se dibuja en memoria y se pasa a la pantalla de una vez
         if (this.dobleSi && (m = 0x0F || m = 0x14) && !w && (t := App.Doc) && t.h = h && !App.pop && !App.dlg && DllCall("GetForegroundWindow", "ptr") = App.hwnd) {
@@ -2096,6 +2132,14 @@ class Orto {
 ; Acá no hay símbolos: la negrita es negrita. Se convierte desde Markdown al abrir y a Markdown al guardar.
 ; Atributos de un tramo: 1 negrita · 2 cursiva · 4 tachado · 8 código · 16 enlace · 32 oculto (la dirección del enlace)
 class Rico {
+    static caras := [], carasI := Map()                     ; letras elegidas para partes del texto: su número va en los tramos (de 64 en 64)
+    static CaraI(n) {
+        if (n = "")
+            return 0
+        if !this.carasI.Has(n)
+            this.caras.Push(n), this.carasI[n] := this.caras.Length
+        return this.carasI[n]
+    }
     static A := Chr(0xE001), Z := Chr(0xE002), hr := "──────────────────────────────"
     static reTab := "^\s*\|.*\|\s*$", reCer := "^\s*(``````|~~~)", rePre := "^(\s*)((?:▌ ?)*)(\s*)(?:(•|☐|☑)[ \t]|(\d{1,9}[.)])[ \t](?:(☐|☑)[ \t])?)?"
     ; ── De Markdown a tramos ──
@@ -2104,7 +2148,7 @@ class Rico {
             return (st.cerca := !st.cerca, {r: [[l, 0]], h: 0, raw: 2})
         if (st.cerca || RegExMatch(l, this.reTab))
             return {r: l = "" ? [] : [[l, 0]], h: 0, raw: st.cerca ? 2 : 1}
-        if !RegExMatch(l, "[\\``*_~\[]|^\s*[-+>#\d]|https?://")
+        if !RegExMatch(l, "[\\``*_~\[<]|^\s*[-+>#\d]|https?://")
             return {r: l = "" ? [] : [[l, 0]], h: 0, raw: 0}
         if RegExMatch(l, "^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$")
             return {r: [[this.hr, 0]], h: 0, raw: 0}
@@ -2126,7 +2170,7 @@ class Rico {
     static Inline(s, at, r) {
         i := 1, n := StrLen(s)
         while (i <= n) {
-            p := RegExMatch(s, "[\\``*_~\[!]|https?://", , i)
+            p := RegExMatch(s, "[\\``*_~\[!<]|https?://", , i)
             if !p
                 return r.Push([SubStr(s, i), at])
             if (p > i)
@@ -2139,6 +2183,9 @@ class Rico {
                 case "``":
                     if RegExMatch(s, "A)(``+)([^``](?:.*?[^``])?)\1(?!``)", &g, i)
                         r.Push([g[2], at & 16 | 8])
+                case "<":
+                    if RegExMatch(s, 'A)<font face="([^"<>]{1,31})">(.*?)</font>', &g, i)
+                        this.Inline(g[2], at & 63 | this.CaraI(g[1]) << 6, r)
                 case "!":
                     if RegExMatch(s, "A)!\[[^\[\]]*\]\([^()]*\)", &g, i)
                         r.Push([g[0], at])
@@ -2207,7 +2254,7 @@ class Rico {
             iz := k > 0 ? o[k][2] : 0, k := i + 1
             while (k <= o.Length && Trim(o[k][1]) = "" && !(o[k][2] & 8))
                 k++
-            de := k <= o.Length ? o[k][2] : 0, q[2] := q[2] & 24 | q[2] & iz & de & 7
+            de := k <= o.Length ? o[k][2] : 0, q[2] := q[2] & ~7 | q[2] & iz & de & 7
         }
         f := []
         for q in o
@@ -2254,6 +2301,8 @@ class Rico {
             StrReplace(g[2], "▌", "", , &k), pre := (k ? StrReplace(Format("{:" k "}", ""), " ", "> ") : g[1]) g[3]
             pre .= g[4] = "•" ? "- " : g[4] = "☐" ? "- [ ] " : g[4] = "☑" ? "- [x] " : g[5] != "" ? g[5] " " (g[6] = "" ? "" : g[6] = "☐" ? "[ ] " : "[x] ") : ""
             r[1] := [SubStr(r[1][1], g.Len + 1), r[1][2], r[1][3]]
+            if (r[1][1] = "" && r.Length > 1)               ; la viñeta tenía letra elegida: no queda un <font></font> vacío
+                r.RemoveAt(1)
         }
         if (!o.h && r.Length && pre = "" && !(r[1][2]) && r[1][1] ~= "^\s*([-+*>]|#{1,6})\s")
             r[1] := [RegExReplace(r[1][1], "^\s*\K(?=\S)", Chr(5)), 0, ""]      ; escrito a mano, no es una lista ni un título
@@ -2271,6 +2320,12 @@ class Rico {
         s := "", pila := [], n := r.Length
         for q in r {
             i := A_Index, quiere := []
+            if (fi := q[2] >> 6) {                          ; la letra va por fuera de todo lo demás
+                k := i
+                while (k < n && r[k + 1][2] >> 6 = fi)
+                    k++
+                quiere.Push(["F" fi, k])
+            }
             for b in [16, 1, 4, 2]
                 if (q[2] & b) {
                     k := i, id := b = 16 ? "L" q[3] : b
@@ -2303,7 +2358,7 @@ class Rico {
                 nue.InsertAt(k, w)
             }
             for w in nue
-                pila.Push(w), s .= SubStr(w[1], 1, 1) = "L" ? "[" : this.Cierre(w[1], cur)
+                pila.Push(w), s .= SubStr(w[1], 1, 1) = "L" ? "[" : SubStr(w[1], 1, 1) = "F" ? '<font face="' this.caras[Integer(SubStr(w[1], 2))] '">' : this.Cierre(w[1], cur)
             if (q[2] & 8) {
                 k := 1
                 while InStr(q[1], x := StrReplace(Format("{:" k "}", ""), " ", "``"))
@@ -2316,7 +2371,7 @@ class Rico {
             s .= this.Cierre(pila.Pop()[1], cur)
         return s
     }
-    static Cierre(id, cur) => id = 1 ? "**" : id = 2 ? cur : id = 4 ? "~~" : "](" RegExReplace(SubStr(id, 2), Chr(1) "\d+$") ")"
+    static Cierre(id, cur) => SubStr(id, 1, 1) = "F" ? "</font>" : id = 1 ? "**" : id = 2 ? cur : id = 4 ? "~~" : "](" RegExReplace(SubStr(id, 2), Chr(1) "\d+$") ")"
     ; ── Aspecto (RTF) ──
     static Aspecto(papel := false) {
         dc := DllCall("GetDC", "ptr", 0, "ptr"), sis := DllCall("GetDeviceCaps", "ptr", dc, "int", 90), DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
@@ -2339,7 +2394,10 @@ class Rico {
     }
     static Rtf(ls, e, enCelda := false) {
         C := (v) => "\red" (v & 255) "\green" (v >> 8 & 255) "\blue" (v >> 16 & 255) ";"
-        s := "{\rtf1\ansi\deff0{\fonttbl{\f0 " e.fuente ";}{\f1 Consolas;}}{\colortbl;" C(e.tx) C(e.ac) C(e.cod) C(e.fon) C(Tema.P.oscuro ? 0x9C9C9C : 0x8C8C8C) "}\uc1" (enCelda ? "" : "\pard")
+        ft := ""
+        for x in this.caras
+            ft .= "{\f" (A_Index + 1) " " this.Texto(x) ";}"
+        s := "{\rtf1\ansi\deff0{\fonttbl{\f0 " e.fuente ";}{\f1 Consolas;}" ft "}{\colortbl;" C(e.tx) C(e.ac) C(e.cod) C(e.fon) C(Tema.P.oscuro ? 0x9C9C9C : 0x8C8C8C) "}\uc1" (enCelda ? "" : "\pard")
         ant := 0, an := [], al := []
         for o in ls {
             if o.HasOwnProp("filaA") {
@@ -2512,16 +2570,28 @@ class Rico {
             ObjRelease(f), ObjRelease(rg), U := -9999999
             if (ne = U || cu = U || ta = U || co = U || oc = U)
                 return -1
-            return oc ? 32 : (ne ? 1 : 0) | (cu ? 2 : 0) | (ta ? 4 : 0) | (co = e.cod ? 8 : co = e.ac ? 16 : 0)
+            if (oc || co = e.cod)
+                return oc ? 32 : (ne ? 1 : 0) | (cu ? 2 : 0) | (ta ? 4 : 0) | 8
+            if !this.caras.Length                           ; nadie eligió otra letra: no hace falta mirarla
+                return (ne ? 1 : 0) | (cu ? 2 : 0) | (ta ? 4 : 0) | (co = e.ac ? 16 : 0)
+            if ((nm := this.CaraDe(t, a, b)) = "")          ; más de una letra en el tramo
+                return -1
+            return (ne ? 1 : 0) | (cu ? 2 : 0) | (ta ? 4 : 0) | (co = e.ac ? 16 : 0) | (nm = e.fuente ? 0 : this.CaraI(nm) << 6)
         }
         q := t.Sel, m := t.S(0x445, 0, 0), t.PonSel(a, b, false), cf := this.Cf(t), t.PonSel(q[1], q[2], false), t.S(0x445, 0, m)
         if ((cf.m & 0x4000010B) != 0x4000010B)
             return -1
-        return cf.e & 0x100 ? 32 : cf.e & 1 | cf.e & 2 | (cf.e & 8 ? 4 : 0) | (cf.c = e.cod ? 8 : cf.c = e.ac ? 16 : 0)
+        if (cf.e & 0x100 || cf.c = e.cod)
+            return cf.e & 0x100 ? 32 : cf.e & 1 | cf.e & 2 | (cf.e & 8 ? 4 : 0) | 8
+        if !this.caras.Length
+            return cf.e & 1 | cf.e & 2 | (cf.e & 8 ? 4 : 0) | (cf.c = e.ac ? 16 : 0)
+        if !(cf.m & 0x20000000)
+            return -1
+        return cf.e & 1 | cf.e & 2 | (cf.e & 8 ? 4 : 0) | (cf.c = e.ac ? 16 : 0) | (cf.f = e.fuente ? 0 : this.CaraI(cf.f) << 6)
     }
     static Cf(t) {                                          ; formato de la selección o del cursor
         cf := Buffer(116, 0), NumPut("uint", 116, cf), t.S(0x43A, 1, cf.Ptr)
-        return {m: NumGet(cf, 4, "uint"), e: NumGet(cf, 8, "uint"), z: NumGet(cf, 12, "int"), c: NumGet(cf, 20, "uint")}
+        return {m: NumGet(cf, 4, "uint"), e: NumGet(cf, 8, "uint"), z: NumGet(cf, 12, "int"), c: NumGet(cf, 20, "uint"), f: StrGet(cf.Ptr + 26, 32, "UTF-16")}
     }
     static Nivel(t, a) {                                    ; nivel de título de una línea, por su tamaño
         if t.tom
@@ -2754,6 +2824,91 @@ class Rico {
             t.pend := true
         else
             App.Cambio(t)
+    }
+    ; la letra de lo seleccionado (sin selección, de toda la nota). Se arma acá, letra por letra, sin
+    ; volver a leer el editor: así queda exactamente en lo seleccionado y nada más
+    static PonCara(t, cara) {
+        q := t.Sel, a := q[1], b := q[2]
+        if (a = b)
+            a := 0, b := t.Largo()
+        bit := cara = "" ? 0 : this.CaraI(cara) << 6
+        Tine(r, x) {                                        ; r: tramos que empiezan en la posición x
+            ac := []                                        ; (nombres propios: una función de adentro comparte los de afuera)
+            for w_ in r {
+                n_ := StrLen(w_[1]), y_ := x + n_, v_ := w_[2]
+                if (v_ & 40 || y_ <= a || x >= b)           ; código y direcciones ocultas quedan como están
+                    ac.Push([w_[1], v_])
+                else {
+                    c1_ := Max(x, a) - x, c2_ := Min(y_, b) - x
+                    if c1_
+                        ac.Push([SubStr(w_[1], 1, c1_), v_])
+                    ac.Push([SubStr(w_[1], c1_ + 1, c2_ - c1_), v_ & 63 | bit])
+                    if (c2_ < n_)
+                        ac.Push([SubStr(w_[1], c2_ + 1), v_])
+                }
+                x := y_
+            }
+            return this.Une(ac)
+        }
+        todas := this.Todas(t), tx := t.Texto, nu := StrSplit(tx, "`r"), nue := [], p := 0, pa := 0, pb := 0
+        la := Max(1, StrSplit(SubStr(tx, 1, a), "`r").Length), lb := Max(la, StrSplit(SubStr(tx, 1, b), "`r").Length)   ; renglones de las puntas
+        for l in nu {
+            o := todas[A_Index], n := StrLen(l)
+            if (A_Index >= la && A_Index <= lb) {
+                if (A_Index = la)
+                    pa := p
+                pb := p + n
+                if o.HasOwnProp("fila") {
+                    cs := [], off := 0, ps := StrSplit(l, this.FC)
+                    for c in o.cels
+                        cs.Push(Tine(c, p + off)), off += StrLen(A_Index <= ps.Length ? ps[A_Index] : "") + 1
+                    o := this.Fila(cs, o.al)
+                } else if !(o.HasOwnProp("filaA") || o.raw)
+                    o := {r: Tine(o.r, p), h: o.h, raw: 0}
+            }
+            nue.Push(o), p += n + 1
+        }
+        ls := []
+        loop lb - la + 1
+            ls.Push(nue[la + A_Index - 1])
+        this.Grupo(t, true)
+        try this.Pone(t, pa, pb, ls)
+        finally
+            this.Grupo(t, false)
+        if (t.Texto == tx)                                  ; el texto no cambió: lo armado es lo que se guarda
+            t.cl := {l: nu, o: nue}, t.todo := false, t.sA := t.sB := 0x7FFFFFFF
+        else
+            t.todo := true
+        t.PonSel(q[1], q[2], false), App.Cambio(t)
+    }
+    ; la letra de un tramo, o "" si tiene más de una. TOM da la del principio aunque haya varias: se mira la
+    ; primera letra y hasta dónde sigue el formato parejo (tomCharFormat). Si eso no anda, con la selección
+    static CaraDe(t, a, b) {
+        if t.tom
+            try {
+                ComCall(24, t.tom, "int", a, "int", a + 1, "ptr*", &r := 0)
+                try {
+                    ComCall(18, r, "ptr*", &f := 0), bs := 0
+                    try ComCall(36, f, "ptr*", &bs)
+                    ObjRelease(f), nm := bs ? StrGet(bs, "UTF-16") : ""
+                    if bs
+                        DllCall("OleAut32\SysFreeString", "ptr", bs)
+                    if (b - a > 1 && nm != "") {
+                        ComCall(25, r, "int", 13, "int*", &dd := 0)      ; Expand(tomCharFormat)
+                        ComCall(16, r, "int*", &fin := 0)
+                        if (fin < b)
+                            nm := ""
+                    }
+                } finally
+                    ObjRelease(r)
+                return nm
+            }
+        q := t.Sel, m := t.S(0x445, 0, 0), t.PonSel(a, b, false), cf := this.Cf(t), t.PonSel(q[1], q[2], false), t.S(0x445, 0, m)
+        return cf.m & 0x20000000 ? cf.f : ""
+    }
+    static CaraEn(t) {                                      ; la letra del cursor: "" si es la del texto
+        c := this.Cf(t)
+        return c.m & 0x20000000 && c.f != t.asp.fuente && c.f != "Consolas" ? c.f : ""
     }
     static Titulo(t, n) {
         q := t.Sel, r := App.Lineas(t), e := t.asp, z := (n ? e.hs[n] : e.fs) * 10
@@ -3114,7 +3269,7 @@ class Rico {
             s .= "\plain\f0\fs" tm "\cf1 "
         for q in r {
             a := q[2]
-            s .= "\plain\v0\ul0\highlight0" (raw || a & 8 ? "\f1" : "\f0") "\fs" tm (raw = 2 || a & 8 ? "\cf3" : a & 16 ? "\cf2\ul" : "\cf1") (a & 8 ? "\highlight4" : "") (a & 1 || negro ? "\b" : "") (a & 2 ? "\i" : "") (a & 4 ? "\strike" : "") (a & 32 ? "\v" : "") " " this.Texto(q[1])
+            s .= "\plain\v0\ul0\highlight0" (raw || a & 8 ? "\f1" : a >> 6 ? "\f" (1 + (a >> 6)) : "\f0") "\fs" tm (raw = 2 || a & 8 ? "\cf3" : a & 16 ? "\cf2\ul" : "\cf1") (a & 8 ? "\highlight4" : "") (a & 1 || negro ? "\b" : "") (a & 2 ? "\i" : "") (a & 4 ? "\strike" : "") (a & 32 ? "\v" : "") " " this.Texto(q[1])
         }
         return s
     }
@@ -3635,10 +3790,35 @@ class Rueda {
                 DllCall("Sleep", "uint", 7)
             Sleep(-1)                                       ; atiende la rueda, el mouse y el dibujo
         }
-        this.meta.Clear(), this.anda := false, this.propio := true, App.Refresca(), this.propio := false
+        this.meta.Clear(), this.anda := false, this.Final()
         if !this.fLibera
             this.fLibera := ObjBindMethod(this, "Libera")
-        SetTimer(this.fLibera, -5000)                       ; cinco segundos sin deslizar: se tira la tira
+        SetTimer(this.fLibera, -30000)                       ; cinco segundos sin deslizar: se tira la tira
+    }
+    ; al terminar de deslizar, el dibujo completo de la ventana espera a que quede quieta un momento:
+    ; si llegaba otro giro de la rueda justo mientras se dibujaba, se sentía el tirón (1.2.0)
+    static fFin := 0
+    static Final() {
+        if (App.vista = "ajus" && this.tira && this.tira.ok && App.sucio = "") {
+            if !this.fFin
+                this.fFin := ObjBindMethod(this, "FinYa")
+            SetTimer(this.fFin, -450)
+        } else
+            this.propio := true, App.Refresca(), this.propio := false
+    }
+    static FinYa() {
+        if (this.anda || App.arrastre || App.vista != "ajus")
+            return
+        this.propio := true, App.Refresca(), this.propio := false
+    }
+    ; arrastrar la barra: se copia el pedazo ya dibujado. Si justo había un dibujo pendiente, sale en el acto
+    ; y el próximo movimiento ya copia (antes cada movimiento volvía a dibujar la página entera)
+    static Arrastra() {
+        if this.Muestra("ajus")
+            return
+        this.propio := true, App.Refresca(), this.propio := false
+        if (App.vista = "ajus" && App.hwnd && !App.pintando)
+            DllCall("UpdateWindow", "ptr", App.hwnd)
     }
     static Paso(dt) {                                       ; devuelve si ya quedó en pantalla
         Critical
@@ -3663,16 +3843,16 @@ class Rueda {
     }
     ; ── Ajustes: la página se dibuja entera una vez, y al moverla solo se copia el pedazo que se ve ──
     static Vence() {                                        ; algo cambió: la próxima vez se vuelve a dibujar
-        if this.propio
+        if (this.propio || SubStr(App.presion, 1, 6) = "barra." && App.vista = "ajus")
             return
         if (this.tira && App.vista != "ajus")
             this.Suelta(), SetTimer(ObjBindMethod(Gfx, "Recorta"), -1000)
         if this.tira
             this.tira.ok := false
-        if (App.vista = "ajus" && this.tira) {              ; solo si se está usando: entrar a Ajustes no la arma
+        if (App.vista = "ajus") {                           ; se arma en un momento libre: así el primer giro no se traba
             if !this.fPre
                 this.fPre := ObjBindMethod(this, "Antes")
-            SetTimer(this.fPre, -150)
+            SetTimer(this.fPre, -250)
         }
     }
     ; la tira ocupa varios MB: si no se desliza por un rato, se tira y se devuelve la memoria
@@ -3686,7 +3866,7 @@ class Rueda {
         if (App.vista != "ajus" || App.arrastre)
             return
         if (App.sucio != "" || App.pintando)
-            SetTimer(this.fPre, -150)
+            SetTimer(this.fPre, -250)
         else if this.Puede("ajus")
             this.Prepara()
     }
@@ -3753,7 +3933,7 @@ class Rueda {
         DllCall("ReleaseDC", "ptr", App.hwnd, "ptr", dc)
         if !this.fLibera                                    ; también al arrastrar la barra: si después no se usa, se tira
             this.fLibera := ObjBindMethod(this, "Libera")
-        SetTimer(this.fLibera, -5000)
+        SetTimer(this.fLibera, -30000)
         return true
     }
     static Botones(L, s) {                                  ; los botones se corren junto con el dibujo
@@ -3837,6 +4017,24 @@ class LenguaEn {
         m["Grafito"] := "Graphite"
         m["Más transparente"] := "More transparent"
         m["Más opaco"] := "More opaque"
+        m["Letra predeterminada"] := "Default font"
+        m["La del texto que no tiene otra elegida con el botón Aa"] := "For text that has no other font picked with the Aa button"
+        m["Letra"] := "Font"
+        m["Letra de todo el texto: "] := "Font for all the text: "
+        m["Letra de lo seleccionado: "] := "Font for the selection: "
+        m["Letra de toda la nota: "] := "Font for the whole note: "
+        m["la predeterminada"] := "the default one"
+        m["Letra más gruesa"] := "Bolder text"
+        m["Grosor de la letra"] := "Text weight"
+        m["Probá cuál se lee mejor en tu pantalla"] := "Try which one reads best on your screen"
+        m["Semi negrita"] := "Semibold"
+        m["Negrita"] := "Bold"
+        m["Extra negrita"] := "Extra bold"
+        m["Para leer mejor: el texto normal pasa a semi negrita"] := "Easier to read: normal text becomes semibold"
+        m["Tamaño de la letra"] := "Text size"
+        m["Solo el texto: los botones quedan iguales"] := "Only the text: buttons stay the same"
+        m["Tono del fondo"] := "Background tone"
+        m["Predeterminado usa el de cada material; Grafito, un gris azulado"] := "Default uses each material's own; Graphite, a bluish gray"
         m["Nítido"] := "Sharp"
         m["Suave"] := "Smooth"
         m["Automático"] := "Automatic"
@@ -4381,7 +4579,9 @@ class LenguaEn {
 
 ; ══════════════════════════ APLICACIÓN ════════════════════════════════
 class App {
-    static nombre := "Bloc BX", version := "1.1.0", dir := A_AppData "\BlocBX", interno := "BlocBX·Principal"
+    static letraGruesa := true, letraTam := 110, letraPeso := 1, letraPesosT := ["Semi negrita", "Negrita", "Extra negrita"]                     ; «letra más gruesa» y «tamaño de la letra» (1.2.0)
+    static letraTams := [80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 135, 140], letraTamsT := ["80 %", "85 %", "90 %", "95 %", "100 %", "105 %", "110 %", "115 %", "120 %", "125 %", "130 %", "135 %", "140 %"]
+    static nombre := "Bloc BX", version := "1.2.0", dir := A_AppData "\BlocBX", interno := "BlocBX·Principal"
     static hojas := [], act := 0, vista := "edit", eds := Map(), foco := "", hits := [], hitsN := [], clips := [], sobre := "", presion := ""
     static anim := Map(), scr := Map(), lim := Map(), limV := Map(), pop := 0, dlg := 0, avisoT := "", parpadeo := true, fijada := false
     static activa := true, arrastre := 0, tPrev := 0, cursorI := false, hwnd := 0, maxi := false, mx := 0, my := 0, dt := 16
@@ -4592,11 +4792,14 @@ class App {
     }
 
     ; ── Ajustes y sesión ───────────────────────────────────────────────
-    static fuentes := ["Consolas", "Cascadia Mono", "Cascadia Code", "Courier New", "Lucida Console", "Segoe UI", "Calibri", "Arial", "Verdana", "Times New Roman", "Georgia"]
+    static fuentes := ["Consolas", "Cascadia Mono", "Cascadia Code", "Courier New", "Lucida Console", "Segoe UI", "Calibri", "Arial", "Verdana", "Tahoma", "Trebuchet MS", "Bahnschrift", "Times New Roman", "Georgia", "Cambria", "Comic Sans MS"]
     static tams := [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36]
     static Ent(v, d, a, b) => IsInteger(v) ? Max(a, Min(b, Integer(v))) : d
     static Lee() {
         f := this.dir "\config.ini"
+        plv := IniRead(f, "general", "pesoLetra", 1), this.letraPeso := IsInteger(plv) ? Max(1, Min(3, Integer(plv))) : 1, Gfx.peso := this.letraPeso
+        tlv := IniRead(f, "general", "tamLetra", 110), this.letraTam := IsInteger(tlv) ? Max(80, Min(140, Integer(tlv))) : 110, this.letraGruesa := IniRead(f, "general", "letraGruesa", 1) = 1
+        Gfx.grueso := this.letraGruesa, Gfx.letraTam := this.letraTam / 100
         L := (k, d) => IniRead(f, "general", k, d)
         this.idioma := L("idioma", ""), Lengua.Pon(this.idioma = "" ? Lengua.Sistema() : this.idioma)   ; vacío: todavía no lo eligió
         Tema.motor := L("motor", "Automático"), Tema.motor := Tema.motor = "Windows" || Tema.motor = "Fondo de pantalla" ? Tema.motor : "Automático", Tema.material := L("material", "Acrílico"), Tema.modo := L("modo", "Sistema"), Tema.acento := L("acento", "Celeste"), Tema.intens := L("intensidad", "Normal"), Tema.tono := L("tono", "") = "Grafito" ? "Grafito" : "Predeterminado"
@@ -4636,6 +4839,7 @@ class App {
             d[k] := this.%k% ? 1 : 0
         d["idiomacorrector"] := this.idiomaO, m := this.margen, d["margenes"] := m[1] "," m[2] "," m[3] "," m[4], d["papel"] := this.papel, d["orientacion"] := this.orient
         Tema.GuardaVidrio(d)
+        d["letraGruesa"] := this.letraGruesa ? 1 : 0, d["tamLetra"] := this.letraTam, d["pesoLetra"] := this.letraPeso
         for k, v in d
             IniWrite(v, f, "general", k)
         loop 10
@@ -5272,6 +5476,12 @@ class App {
     static VigilaPronto() {                                 ; con muchos pasos de rueda seguidos, números y barra se redibujan una vez
         if !this.vigPend
             this.vigPend := true, SetTimer(ObjBindMethod(this, "VigilaYa"), -15)
+    }
+    ; el texto y los números de renglón se dibujan en el mismo momento. Antes los números iban unos milisegundos
+    ; después (para no dibujar de más) y al subir o bajar se los veía correrse y acomodarse
+    static NumerosYa(t) {
+        DllCall("UpdateWindow", "ptr", t.h)
+        this.tScroll := A_TickCount, this.RefrescaIds("num", "barrav"), DllCall("UpdateWindow", "ptr", this.hwnd)
     }
     static VigilaYa() => (this.vigPend := false, this.Vigila())
     static Vigila() => Diag.Mide("vigilar", (*) => this.Vigila2())
@@ -6367,7 +6577,7 @@ class App {
             this.zw := this.conc ? Min(900, W - 80) : Max(20, W - this.zx - 16)
         }
         if (t := this.Doc)
-            (t.cua.Length) ? (t.recua := true, SetTimer(this.fMd, -60)) : 0, DllCall("SetWindowPos", "ptr", t.h, "ptr", 0, "int", Round(this.zx * k), "int", Round(this.zy * k), "int", Round(this.zw * k), "int", Round(this.zh * k), "uint", 0x14)
+            r0 := this.TamEd(t), (t.cua.Length) ? (t.recua := true, SetTimer(this.fMd, -60)) : 0, DllCall("SetWindowPos", "ptr", t.h, "ptr", 0, "int", Round(this.zx * k), "int", Round(this.zy * k), "int", Round(this.zw * k), "int", Round(this.zh * k), "uint", 0x14), this.DespuesTam(t, r0)
         Tema.Margen(this.hwnd)
     }
     ; El editor es una ventana aparte y taparía los menús: mientras hay uno abierto se oculta y queda su foto
@@ -6377,11 +6587,25 @@ class App {
             return
         v := this.vista = "edit" && !this.pop && !this.dlg
         recien := false
+        if (v && this.H.h != t.h && this.demora)
+            return                                          ; todavía se acomoda oculto: lo muestra Aparece
+        if (v && this.H.h != t.h && (q := this.posOc) && q.t == t && q.k == this.ClavePos(t) && this.foco = "" && this.activa && !DllCall("IsIconic", "ptr", this.hwnd) && this.fDc) {
+            this.posOc := 0, this.demora := {t: t, q: q, toq: this.toques}
+            DllCall("SetFocus", "ptr", t.h)                 ; el foco ya, así lo que escribas no se pierde
+            if (dl := q.f - t.S(0xCE))
+                t.S(0xB6, 0, dl)
+            this.Ancla(t, q, true)
+            if !this.fAparece
+                this.fAparece := ObjBindMethod(this, "Aparece")
+            SetTimer(this.fAparece, -160)
+            return
+        }
         if (v && this.H.h != t.h)
             this.H := t, Orto.Cuelga(t), DllCall("ShowWindow", "ptr", t.h, "int", 4), this.visto := "", recien := true
         else if (!v && this.H.h) {
             if (this.vista = "edit")
                 this.Foto(t)
+            this.posOc := {t: t, f: t.S(0xCE), sel: t.Sel[1] "," t.Sel[2], k: this.ClavePos(t), yl: this.UltY(t, Max(1, this.AltoLinea(t)))}   ; el primer renglón visible, para volver ahí
             this.H := {h: 0}, DllCall("ShowWindow", "ptr", t.h, "int", 0)
         }
         if (this.activa && !DllCall("IsIconic", "ptr", this.hwnd)) {
@@ -6389,10 +6613,48 @@ class App {
             if (DllCall("GetFocus", "ptr") != d) {
                 ; al recibir el foco, el editor saltaba hasta donde estaba el cursor (por ejemplo, al principio
                 ; del archivo) aunque se hubiera bajado con la rueda: queda donde lo dejaste, como en el Bloc de notas
-                (d = t.h) ? this.FocoQuieto(t, recien) : DllCall("SetFocus", "ptr", d)
+                if (d = t.h && recien && (q := this.posOc) && q.t == t && q.k == this.ClavePos(t)) {
+                    ; se cerró un menú, un aviso o Ajustes: vuelve al renglón donde estaba, aunque el cursor esté arriba
+                    this.posOc := 0, this.posVuelta := {t: t, f: q.f, sel: q.sel, yl: q.yl}
+                    t.S(0x0B, 0)
+                    if (dl := q.f - t.S(0xCE))
+                        t.S(0xB6, 0, dl)
+                    this.escolta := {t: t, f: q.f, sel: q.sel, yl: q.yl, hasta: A_TickCount + 700, toq: this.toques}
+                    this.FocoQuieto(t, recien, true), this.Ancla(t, q, true)
+                    this.congelado := {t: t, ver: t.ver, sel: q.sel, f: q.f}, SetTimer(ObjBindMethod(this, "Descongela"), -120)
+                    SetTimer(ObjBindMethod(this, "VuelvePos"), -40), SetTimer(ObjBindMethod(this, "VuelvePos", true), -250)
+                } else
+                    (d = t.h) ? this.FocoQuieto(t, recien) : DllCall("SetFocus", "ptr", d)
             }
         }
+        if recien
+            this.posOc := 0
     }
+    static posOc := 0, demora := 0, fAparece := 0
+    static FijaOculto() {
+        if (this.H.h || !(t := this.Doc) || !t.h)
+            return
+        q := this.demora ? this.demora.q : this.posOc
+        if (!q || q.t != t || t.Sel[1] "," t.Sel[2] != q.sel || this.demora && this.demora.toq != this.toques)
+            return
+        if (dl := q.f - t.S(0xCE))
+            t.S(0xB6, 0, dl)
+        this.Ancla(t, q, true)
+    }
+    static Aparece() {                                      ; ya se acomodó: vuelve a su lugar por las dudas y se muestra
+        if !(d := this.demora)
+            return
+        this.demora := 0, t := d.t, q := d.q
+        if (t == this.Doc && t.h && d.toq = this.toques && t.Sel[1] "," t.Sel[2] = q.sel) {
+            if (dl := q.f - t.S(0xCE))
+                t.S(0xB6, 0, dl)
+            this.Ancla(t, q, true)
+            this.posVuelta := {t: t, f: q.f, sel: q.sel, yl: q.yl}, this.escolta := {t: t, f: q.f, sel: q.sel, yl: q.yl, hasta: A_TickCount + 500, toq: this.toques}
+            SetTimer(ObjBindMethod(this, "VuelvePos"), -40), SetTimer(ObjBindMethod(this, "VuelvePos", true), -250)
+        }
+        this.Refresca()
+    }
+    static ClavePos(t) => t.Sel[1] "," t.Sel[2] "," t.Largo() "," this.tamF "," this.fuente "," Rico.ClaveAncho()
     static fDc := 0, fBm := 0, fImg := 0, fW := 0, fH := 0
     static Foto(t) {
         r := Buffer(16), DllCall("GetClientRect", "ptr", t.h, "ptr", r), w := NumGet(r, 8, "int"), h := NumGet(r, 12, "int")
@@ -6406,10 +6668,13 @@ class App {
         se := 0x030201, pr := [[w // 2, h // 2], [w // 4, h // 4], [w * 3 // 4, h * 3 // 4]], ok := true
         for q in pr
             DllCall("SetPixel", "ptr", this.fDc, "int", q[1], "int", q[2], "uint", se)
-        try DllCall("SendMessageW", "ptr", t.h, "uint", 0x318, "ptr", this.fDc, "ptr", 0x1C)
-        for q in pr
-            ok := ok && DllCall("GetPixel", "ptr", this.fDc, "int", q[1], "int", q[2], "uint") != se
-        if !ok {                                            ; no se dejó: como antes, copiando la pantalla
+        pant := DllCall("IsWindowVisible", "ptr", t.h) && DllCall("GetForegroundWindow", "ptr") = this.hwnd && !DllCall("IsIconic", "ptr", this.hwnd)
+        if !pant {
+            try DllCall("SendMessageW", "ptr", t.h, "uint", 0x318, "ptr", this.fDc, "ptr", 0x1C)
+            for q in pr
+                ok := ok && DllCall("GetPixel", "ptr", this.fDc, "int", q[1], "int", q[2], "uint") != se
+        }
+        if (pant || !ok) {                                            ; no se dejó: como antes, copiando la pantalla
             DllCall("UpdateWindow", "ptr", t.h), dc := DllCall("GetDC", "ptr", t.h, "ptr")
             DllCall("BitBlt", "ptr", this.fDc, "int", 0, "int", 0, "int", w, "int", h, "ptr", dc, "int", 0, "int", 0, "uint", 0xCC0020)
             DllCall("ReleaseDC", "ptr", t.h, "ptr", dc)
@@ -6538,7 +6803,7 @@ class App {
             return
         this.activa := (w & 0xFFFF) != 0
         if (!this.activa && (t := this.Doc) && t.h) {       ; dónde quedó el texto, para devolverlo igual al volver
-            this.posVuelta := {t: t, f: t.S(0xCE), sel: t.Sel[1] "," t.Sel[2]}   ; por renglón: EM_GETSCROLLPOS se queda corto en archivos largos
+            this.posVuelta := {t: t, f: t.S(0xCE), sel: t.Sel[1] "," t.Sel[2], yl: this.UltY(t, Max(1, this.AltoLinea(t)))}   ; por renglón: EM_GETSCROLLPOS se queda corto en archivos largos
         }
         if !this.activa
             this.pop := 0, SetTimer(this.fSesion, -300), SetTimer(this.fSesion, 4000), this.Refresca()
@@ -6581,17 +6846,82 @@ class App {
         t := c.t, this.congelado := 0, d := 0
         if ((q := this.posVuelta) && q.t == t && t.Sel[1] "," t.Sel[2] = q.sel && (d := q.f - t.S(0xCE)))
             t.S(0xB6, 0, d)
+        if ((q := this.posVuelta) && q.t == t && t.Sel[1] "," t.Sel[2] = q.sel)
+            this.Ancla(t, q, true)
         t.S(0x0B, 1), (this.vista = "edit" && !this.pop && !this.dlg ? 0 : DllCall("ShowWindow", "ptr", t.h, "int", 0))           ; si mientras tanto se abrió Ajustes o un menú, el editor queda oculto
         ; se redibuja siempre: si otra ventana lo tapaba mientras no se dibujaba, esa parte quedaba vacía
         DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
         this.Vigila()
     }
     static posVuelta := 0
+    ; deja el último renglón a la altura anotada (yl): la vista queda igual que antes, al píxel
+    static Ancla(t, q, quieto := false) {
+        if (!q.HasOwnProp("yl") || !t.h)
+            return
+        if !(e := this.UltY(t, Max(1, this.AltoLinea(t))) - q.yl)
+            return
+        (quieto) ? 0 : t.S(0x0B, 0)
+        this.PonSY(t, this.SY(t) + e)
+        if !quieto
+            t.S(0x0B, 1), (this.vista = "edit" && !this.pop && !this.dlg ? 0 : DllCall("ShowWindow", "ptr", t.h, "int", 0)), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0), this.Vigila()
+    }
+    ; que no quede espacio vacío abajo del último renglón (como en el Bloc de notas), por ejemplo al maximizar
+    static escolta := 0, toques := 0
+    static Toca() => (this.toques++, this.demora ? SetTimer(this.fAparece, -1) : 0)
+    static Guardia(h) {                                     ; el editor está por dibujarse: ¿saltó al cursor?
+        g := this.escolta
+        if (A_TickCount > g.hasta || g.toq != this.toques || !(t := this.Doc) || t.h != h || t != g.t || t.Sel[1] "," t.Sel[2] != g.sel)
+            return this.escolta := 0
+        mov := false
+        if (d := g.f - t.S(0xCE))
+            t.S(0xB6, 0, d), mov := true
+        e := this.UltY(t, Max(1, this.AltoLinea(t))) - g.yl
+        if e
+            this.PonSY(t, this.SY(t) + e), mov := true
+        if mov                                              ; que se dibuje entero, ya en su lugar
+            DllCall("InvalidateRect", "ptr", h, "ptr", 0, "int", 0), this.VigilaPronto()
+    }
+    static TamEd(t) {                                       ; ancho y alto del editor, y dónde estaba el texto
+        rc := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", rc)
+        return {w: NumGet(rc, 8, "int"), h: NumGet(rc, 12, "int"), sy: this.SY(t)}
+    }
+    ; al agrandar la ventana no queda espacio vacío abajo; y si después vuelve al tamaño de antes sin que hayas
+    ; tocado nada, el texto vuelve exactamente a donde estaba (antes quedaba más arriba)
+    static DespuesTam(t, r0) {
+        r1 := this.TamEd(t)
+        if (r1.w = r0.w && r1.h = r0.h)
+            return
+        v := t.HasOwnProp("vac") ? t.vac : 0
+        if (v && v.toq != this.toques)
+            v := t.vac := 0
+        if (v && Abs(r1.h - v.h) <= 2 && Abs(r1.w - v.w) <= 2) {
+            t.vac := 0, this.PonSY(t, v.sy), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0), this.VigilaPronto()
+            return
+        }
+        if (r1.h > r0.h) {
+            sy := this.SY(t), this.SinVacio(t)
+            if (!v && this.SY(t) != sy)
+                t.vac := {w: r0.w, h: r0.h, sy: r0.sy, toq: this.toques}
+        }
+    }
+    static SinVacio(t) {
+        if (!t.h || this.congelado)
+            return
+        rc := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", rc), alto := NumGet(rc, 12, "int"), lh := Max(1, this.AltoLinea(t))
+        if (alto < lh || (f := t.S(0xCE)) <= 0)
+            return
+        if ((sobra := alto - (this.UltY(t, lh) + lh)) >= lh / 2) {
+            sy := this.SY(t), this.PonSY(t, Max(0, sy - sobra))
+            if (this.SY(t) != sy)
+                DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0), this.VigilaPronto()
+        }
+    }
     static VuelvePos(fin := false) {                        ; al volver al Bloc el editor saltaba al cursor: queda donde lo dejaste
         if !(q := this.posVuelta)
             return
         t := q.t
         if (t == this.Doc && t.h && t.Sel[1] "," t.Sel[2] = q.sel) {
+            this.Ancla(t, q)
             if (d := q.f - t.S(0xCE))
                 t.S(0x0B, 0), t.S(0xB6, 0, d), t.S(0x0B, 1), (this.vista = "edit" && !this.pop && !this.dlg ? 0 : DllCall("ShowWindow", "ptr", t.h, "int", 0)), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0), this.Vigila()
         }
@@ -6619,6 +6949,8 @@ class App {
         if (w != 0 && w != 2)
             return
         transicion := this.minimizada || (this.maxi != (w = 2))
+        if (transicion && !this.minimizada && !this.abriendo)       ; maximizó o volvió con Win+flecha o arrastrando
+            this.Vela()
         this.minimizada := false, this.maxi := w = 2, this.pop := 0
         this.Acomoda()
         this.Refresca()
@@ -6693,7 +7025,7 @@ class App {
         ; (justo al apretar, Windows a veces todavía no lo cuenta como apretado)
         this.sueltos := this.arrastre && !Gfx.BotonAbajo() ? this.sueltos + 1 : 0
         if (this.sueltos >= 2) {
-            this.arrastre := 0, this.presion := "", this.sueltos := 0, DllCall("ReleaseCapture"), this.Refresca()
+            ba := SubStr(this.presion, 1, 6) = "barra.", this.arrastre := 0, this.presion := "", this.sueltos := 0, DllCall("ReleaseCapture"), (ba ? (Rueda.propio := true, this.Refresca(), Rueda.propio := false) : this.Refresca())
             return 0
         }
         if this.sueltos                                     ; la primera vez solo espera: no mueve nada
@@ -6702,7 +7034,9 @@ class App {
             this.arrastre.Call(p[1], p[2])
             if (this.presion = "barrav")
                 this.RefrescaScroll()
-            else if !(this.presion = "barra.ajus" && Rueda.Muestra("ajus"))
+            else if (this.presion = "barra.ajus")
+                Rueda.Arrastra()
+            else
                 this.Refresca()
             return 0
         }
@@ -6778,7 +7112,7 @@ class App {
             SetTimer(q.fn, -1)                              ; fuera del mensaje del mouse: puede abrir un cuadro de Windows o cerrar el programa
         else if (q && q.id = id && q.fn)
             q.fn.Call()
-        this.Refresca()
+        (SubStr(id, 1, 6) = "barra.") ? (Rueda.propio := true, this.Refresca(), Rueda.propio := false) : this.Refresca()   ; soltar la barra no cambia la página
         return 0
     }
     static MSuelta(w, l, m, h) {
@@ -6835,7 +7169,7 @@ class App {
                     n := Max(1, t.Lineas() ? Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t))) - 1 : 1)
                 this.resto += -d * n, e := Integer(this.resto), this.resto -= e
                 if e
-                    y0 := this.SY(t), Diag.Mide("mover el texto (rueda)", (*) => t.S(0xB6, 0, e)), (e > 0 ? this.AlFondo(t, y0, e) : 0), this.VigilaPronto()
+                    this.Toca(), y0 := this.SY(t), Diag.Mide("mover el texto (rueda)", (*) => t.S(0xB6, 0, e)), (e > 0 ? (this.AlFondo(t, y0, e), this.SinVacio(t)) : 0), this.NumerosYa(t), this.VigilaPronto()
             }
             return 0
         }
@@ -6891,13 +7225,33 @@ class App {
         Tema.velo := true, Tema.opaco := true, Tema.Margen(this.hwnd), this.sucio := "todo"
         return true
     }
+    static VelaYa() {                                       ; el fondo liso ya en pantalla, antes de cambiar de tamaño
+        if (this.Vela() && Gfx.g && !this.pintando) {
+            this.pintando := true
+            try
+                this.Renderiza(Gfx.w, Gfx.h)
+            finally
+                this.pintando := false
+            this.PresentaYa()
+        }
+    }
     static Desvela(*) {
         if (!Tema.velo || this.minimizada || DllCall("IsIconic", "ptr", this.hwnd))
             return
-        Tema.velo := false, Tema.opaco := Tema.opacoBase, Tema.Margen(this.hwnd)
+        ; primero se dibuja todo ya listo para el efecto y recién después se cambia el fondo de Windows:
+        ; si no, por un instante Windows mostraba la ventana vacía (solo con el efecto)
+        Tema.velo := false, Tema.opaco := Tema.opacoBase, this.fundido := 1
+        if (Gfx.g && !this.pintando) {
+            this.pintando := true, this.sucio := "todo"
+            try
+                this.Renderiza(Gfx.w, Gfx.h)
+            finally
+                this.pintando := false
+        }
+        Tema.Margen(this.hwnd), this.PresentaYa()
         if !this.fFunde
             this.fFunde := ObjBindMethod(this, "Funde")
-        this.fundido := 1, this.fundT := A_TickCount, this.Refresca(), SetTimer(this.fFunde, -16)
+        this.fundT := A_TickCount, SetTimer(this.fFunde, -16)
     }
     static DesvelaLuego() {
         if !this.fDesvela
@@ -6906,7 +7260,7 @@ class App {
     }
     static fundido := 0, fundT := 0, fFunde := 0
     static Funde(*) {                                       ; el fondo liso se va de a poco y aparece el material de Windows
-        this.fundido := Max(0, 1 - (A_TickCount - this.fundT) / 220), this.Refresca()
+        this.fundido := Max(0, 1 - (A_TickCount - this.fundT) / 380), this.Refresca()
         if (this.fundido > 0)
             SetTimer(this.fFunde, -16)
     }
@@ -7101,6 +7455,8 @@ class App {
     }
     static Estado(n) {                                      ; 6 minimizar · 3 maximizar · 9 restaurar
         this.pop := 0
+        if ((n = 3 || n = 9) && !DllCall("IsIconic", "ptr", this.hwnd))
+            this.VelaYa()                                   ; fondo liso durante el cambio de tamaño: el efecto de Windows aparece después, de a poco
         DllCall("ShowWindow", "ptr", this.hwnd, "int", n)
         if (n != 6)
             this.Refresca()
@@ -7597,23 +7953,50 @@ class App {
         }
         this.Pregunta("Insertar tabla", "", [["Insertar", pone], ["Cancelar", 0]], "tcol", [["tcol", "Número de columnas"], ["tfil", "Cantidad de filas"]])
     }
-    static MenuFmt(x) => this.Menu("fmt4", x, 76, [this.I("Títulos", "›", () => this.MenuTit(x)), this.I("Listas y citas", "›", () => this.MenuLista(x)), this.I("Tablas", "›", () => this.MenuTabla(x)), "-", this.I("Negrita", "Ctrl+B", this.F("**")), this.I("Cursiva", "Ctrl+I", this.F("*")), this.I("Tachado", "", this.F("~~")), this.I("Código", "", this.F("cod")), this.I("Enlace…", "Ctrl+K", this.F("enlace")), "-", this.I("Borrar formato", "", this.F("limpia"))])
+    static MenuLetra(x) {                                   ; la letra de lo seleccionado o de toda la nota
+        t := this.Doc, act := t.Rico ? Rico.CaraEn(t) : "", sel := t.Sel[1] != t.Sel[2], L := []
+        for n in this.fuentes
+            m := this.I(n, "", ObjBindMethod(this, "PonCara", n), n = act), m.f := "c:" n, L.Push(m)
+        L.Push("-", this.I(Tr("Letra predeterminada") " (" this.fuente ")", "", ObjBindMethod(this, "PonCara", ""), act = "" && t.md))
+        this.Menu("fmt5", x, 76, L, 250)
+    }
+    static PonCara(cara, *) {
+        t := this.Doc, sel := t.Sel[1] != t.Sel[2]
+        if (!t.md && !sel) {                                ; texto sin formato: es la letra de todo, la misma de Ajustes
+            if (cara != "")
+                this.PonVal("fuente", [cara], 1), this.GuardaCfg()
+            return (this.Aviso(Tr("Letra de todo el texto: ") (cara = "" ? this.fuente : cara)), this.Refresca())
+        }
+        if !t.md {
+            if (t.Largo() > 300000)
+                return this.Aviso("El texto es demasiado largo para darle formato")
+            t.PonMd(true), t.fijo := true, this.Acomoda()
+        }
+        this.foco := "", this.Sincro()
+        if t.Rico
+            Rico.PonCara(t, cara)
+        else
+            Md.PonCara(cara)
+        this.Aviso(Tr(sel ? "Letra de lo seleccionado: " : "Letra de toda la nota: ") (cara = "" ? Tr("la predeterminada") : cara))
+        this.MiraFmt(), this.Refresca()
+    }
+    static MenuFmt(x) => this.Menu("fmt4", x, 76, [this.I("Títulos", "›", () => this.MenuTit(x)), this.I("Listas y citas", "›", () => this.MenuLista(x)), this.I("Tablas", "›", () => this.MenuTabla(x)), this.I("Letra", "›", () => this.MenuLetra(x)), "-", this.I("Negrita", "Ctrl+B", this.F("**")), this.I("Cursiva", "Ctrl+I", this.F("*")), this.I("Tachado", "", this.F("~~")), this.I("Código", "", this.F("cod")), this.I("Enlace…", "Ctrl+K", this.F("enlace")), "-", this.I("Borrar formato", "", this.F("limpia"))])
     static PintaFmt(W, ocupa := 0) {                                    ; barra de formato, al centro
         x0 := 0
         for t in this.titM
             x0 += Gfx.Mide(t, 13) + 24
-        x0 += 16, an := 366, x := Max(x0, Min((W - an) / 2, W - 134 - ocupa - an))
+        x0 += 16, an := 415, x := Max(x0, Min((W - an) / 2, W - 134 - ocupa - an))
         if (x + an > W - 124 - ocupa) {                             ; no entra: un solo botón con todo
             if (x0 + 40 < W - 120 - ocupa)
                 this.BIcono("f.todo", x0, 44, 36, 30, "letra", ObjBindMethod(this, "MenuFmt", x0))
             return
         }
         P := Tema.P
-        for q in [["f.tit", "H1", 46, "MenuTit"], ["f.lis", "lista", 46, "MenuLista"], ["f.neg", "B", 34, "**"], ["f.cur", "cursiva", 34, "*"], ["f.tac", "tacha", 34, "~~"], ["f.cod", "cod", 34, "cod"], ["f.enl", "enlace", 34, "enlace"], ["f.tab", "tabla", 46, "MenuTabla"], ["f.lim", "limpia", 34, "limpia"]] {
+        for q in [["f.tit", "H1", 46, "MenuTit"], ["f.lis", "lista", 46, "MenuLista"], ["f.neg", "B", 34, "**"], ["f.cur", "cursiva", 34, "*"], ["f.tac", "tacha", 34, "~~"], ["f.cod", "cod", 34, "cod"], ["f.enl", "enlace", 34, "enlace"], ["f.tab", "tabla", 46, "MenuTabla"], ["f.let", "Aa", 46, "MenuLetra"], ["f.lim", "limpia", 34, "limpia"]] {
             m := SubStr(q[4], 1, 4) = "Menu", id := q[1], w1 := q[3], v := this.esF
             on := this.Doc.Rico && (id = "f.neg" ? v.b : id = "f.cur" ? v.i : id = "f.tac" ? v.s : id = "f.cod" ? v.c : id = "f.enl" ? v.l : id = "f.tit" ? v.h : 0), col := on ? P.acento : P.texto2
-            this.Fondo(id, x, 45, w1, 28, 6, this.pop && this.pop.id = "fmt" (q[4] = "MenuTit" ? 1 : q[4] = "MenuLista" ? 2 : 3) && m || on ? P.sel : 0)
-            if (q[2] = "H1" || q[2] = "B")
+            this.Fondo(id, x, 45, w1, 28, 6, this.pop && this.pop.id = "fmt" (q[4] = "MenuTit" ? 1 : q[4] = "MenuLista" ? 2 : q[4] = "MenuLetra" ? 5 : 3) && m || on ? P.sel : 0)
+            if (q[2] = "H1" || q[2] = "B" || q[2] = "Aa")
                 Gfx.Texto(id = "f.tit" && on ? "H" v.h : q[2], x + (m ? 5 : 0), 44, m ? 24 : w1, 28, 14, col, 1, "s")
             else
                 Gfx.Icono(q[2], x + (m ? 8 : (w1 - 16) / 2), 51, 16, col, 1.35)
@@ -7716,7 +8099,7 @@ class App {
     static PopAbre(id, x, y, w, h, items, act, fn, *) {
         L := []
         for t in items
-            L.Push(this.I(t, "", this.EligeFn(fn, A_Index), A_Index = act))
+            L.Push(this.I(t, "", this.EligeFn(fn, A_Index), A_Index = act)), (id = "afue" ? L[-1].f := "c:" t : 0)
         this.Medida(&pw, &ph), al := items.Length * 32 + 8, H1 := ph / Gfx.esc
         this.Menu(id, x, y + h + 4 + al > H1 - 8 ? Max(44, y - al - 4) : y + h + 4, L, w, act)
     }
@@ -7800,7 +8183,7 @@ class App {
                 if t.si
                     this.Fondo(pre A_Index, q.x + 4, y, q.w - 8, al - 1, 5, A_Index = q.cur || A_Index = q.abierto ? P.sel : 0)
                 aw := t.k = "" ? 0 : Gfx.Mide(t.k, 12)
-                Gfx.Texto(t.t, q.x + 14, y, q.w - 46 - aw, al - 1, t.HasOwnProp("tam") ? t.tam : 13, t.si ? P.texto : P.texto3 & 0xFFFFFF | 0x55000000, 0, "n", true)
+                Gfx.Texto(t.t, q.x + 14, y, q.w - 46 - aw, al - 1, t.HasOwnProp("tam") ? t.tam : 13, t.si ? P.texto : P.texto3 & 0xFFFFFF | 0x55000000, 0, t.HasOwnProp("f") ? t.f : "n", true)
                 if aw
                     Gfx.Texto(t.k, q.x + q.w - 14 - aw - (t.on ? 22 : 0), y, aw + 4, al - 1, 12, P.texto3)
                 if t.on
@@ -8298,6 +8681,7 @@ class App {
     }
     static PintaNum() => Diag.Mide("números de línea", (*) => this.PintaNum2())
     static PintaNum2() {                                    ; números al lado de cada línea verdadera (no de cada renglón cortado)
+        this.FijaOculto()
         P := Tema.P, t := this.Doc, k := Gfx.esc, this.Hit("num", 0, this.zy - 2, this.zx - 8, this.zh + 4, , , true)
         if Gfx.Fuera(0, this.zy, this.zx, this.zh)
             return
@@ -8327,6 +8711,7 @@ class App {
         this.ClipFin()
     }
     static BarraV(W) {                                      ; barra de desplazamiento del texto
+        this.FijaOculto()
         t := this.Doc, n := t.Lineas(), vis := Max(1, Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t)))), mx := n - vis
         this.Hit("barrav", W - 15, this.zy, 15, this.zh, 0, ObjBindMethod(this, "BarraVB"))
         if (mx <= 0)
@@ -8353,9 +8738,9 @@ class App {
         this.barraPend := false
         if !(q := this.barraIr)
             return
-        this.barraIr := 0, d := q.f - q.t.S(0xCE)
-        if d
-            y0 := this.SY(q.t), Diag.Mide("mover el texto (barra)", (*) => q.t.S(0xB6, 0, d)), (d > 0 ? this.AlFondo(q.t, y0, d) : 0), this.RefrescaScroll()
+        this.barraIr := 0, d := q.f - q.t.S(0xCE), this.Toca()
+        if d                                                ; abajo de todo, sin espacio vacío: la cuenta de renglones de la barra es aproximada
+            y0 := this.SY(q.t), Diag.Mide("mover el texto (barra)", (*) => q.t.S(0xB6, 0, d)), (d > 0 ? (this.AlFondo(q.t, y0, d), this.SinVacio(q.t)) : 0), this.NumerosYa(q.t)
     }
     static PintaEstado(W, H) {
         P := Tema.P, t := this.Doc, y := H - 28, q := t.Sel
@@ -8428,7 +8813,7 @@ class App {
         AC()                                                ; siempre primero, así el botón no cambia de lugar
         S("Idioma"), K("aidm", F("Idioma de los menús y botones", "Language · Idioma"), Lengua.nombres, Lengua.lang = "en" ? 2 : 1, ObjBindMethod(this, "PonIdioma"))
         S("Texto")
-        K("afue", F("Letra", "Con la que se ve y se imprime el texto"), this.fuentes, this.Ind(this.fuentes, this.fuente), ObjBindMethod(this, "PonVal", "fuente", this.fuentes))
+        K("afue", F("Letra predeterminada", "La del texto que no tiene otra elegida con el botón Aa"), this.fuentes, this.Ind(this.fuentes, this.fuente), ObjBindMethod(this, "PonVal", "fuente", this.fuentes))
         L := []
         for v in this.tams
             L.Push(v " puntos")
@@ -8469,7 +8854,7 @@ class App {
         q := F("Cerrar sin preguntar", this.recordar ? "No pregunta nada: al volver está todo como lo dejaste, incluso sin guardar" : "Desactivado: pregunta si querés guardar cada archivo con cambios"), this.Llave("arec", xi + wi - 58, q + 20, this.recordar, () => this.recordar := !this.recordar)
         S("Apariencia")
         K("amat", F("Material de la ventana", Tema.material = "Sólido" ? "Tono liso, sin transparencia" : Tema.plano ? (Tema.material = "Acrílico" && Tema.motor = "Automático" && !Tema.SinTransp() ? "Acrílico en gris liso, sin transparencia" : "Tono liso: tu Windows no está mostrando la transparencia") : Tema.falso ? (Papel.Vivo() ? "Vidrio en vivo: se ve lo que hay detrás de la ventana" : "Dibujado por el programa con tu fondo de pantalla") : "Dibujado por Windows"), Tema.materiales, this.Ind(Tema.materiales, Tema.material), ObjBindMethod(this, "PonTema", "material", Tema.materiales))
-        K("aton", F("Color de fondo", Tema.opaco && Tema.P.oscuro ? "El de cada material, o el gris azulado del tema graphite de rustyfiles" : "Se nota en el tema oscuro y con el fondo liso"), Tema.tonos, this.Ind(Tema.tonos, Tema.tono), ObjBindMethod(this, "PonTema", "tono", Tema.tonos))
+        K("aton", F("Tono del fondo", "Predeterminado usa el de cada material; Grafito, un gris azulado"), Tema.tonos, this.Ind(Tema.tonos, Tema.tono), ObjBindMethod(this, "PonTema", "tono", Tema.tonos))
         K("amot", F("Origen del efecto", Tema.motor = "Fondo de pantalla" ? "Todos los materiales, menos Sólido, muestran tu fondo desenfocado" : "Automático elige lo mejor para cada material"), this.origenes, this.Ind(this.origenes, Tema.motor), ObjBindMethod(this, "PonMotor"))
         K("aint", F("Transparencia", Tema.opaco ? "Con este material no cambia nada: el fondo es liso" : "Cuánto se ve lo que hay detrás"), this.intensidades, this.Ind(this.intensidades, Tema.intens), ObjBindMethod(this, "PonTema", "intens", this.intensidades))
         if (Tema.material = "HyperGlass" && !Tema.plano) {   ; HyperGlass: los mismos ajustes que rustyfiles
@@ -8515,6 +8900,10 @@ class App {
         }
         K("azoo", F("Tamaño de la interfaz", "Agranda o achica menús y botones"), ["90 %", "100 %", "110 %", "125 %"], this.Ind(this.zooms, this.escala, 2), ObjBindMethod(this, "PonZoom"))
         K("alet", F("Letra de los menús", "Nítido usa el ClearType de Windows cuando el fondo es liso"), ["Nítido", "Suave"], Gfx.letra = "Suave" ? 2 : 1, ObjBindMethod(this, "PonLetra"))
+        q := F("Letra más gruesa", "Para leer mejor: el texto normal pasa a semi negrita"), this.Llave("agru", xi + wi - 58, q + 20, this.letraGruesa, () => (this.letraGruesa := !this.letraGruesa, Gfx.grueso := this.letraGruesa, this.GuardaCfg(), this.Refresca()))
+        if this.letraGruesa
+            K("agro", F("Grosor de la letra", "Probá cuál se lee mejor en tu pantalla"), this.letraPesosT, this.letraPeso, (i) => (this.letraPeso := i, Gfx.peso := i, this.GuardaCfg(), this.Refresca()))
+        K("alta", F("Tamaño de la letra", "Solo el texto: los botones quedan iguales"), this.letraTamsT, this.Ind(this.letraTams, this.letraTam, 7), (i) => (this.letraTam := this.letraTams[i], Gfx.letraTam := this.letraTam / 100, this.GuardaCfg(), this.Refresca()))
         q := F("Animaciones", "Al minimizar, maximizar y pasar el mouse"), this.Llave("aani", xi + wi - 58, q + 20, this.animV, () => this.AlternaAnim())
         S("Windows")
         q := F("Abrir los .txt con " this.nombre, "Te lleva a Configuración. Windows pide que lo elijas vos"), id := "apre"
